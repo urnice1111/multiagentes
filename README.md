@@ -1,1 +1,4 @@
 # multiagentes
+Integrantes: 
+Alexis Maximiliano Alva Martínez A01754754
+Angel Jesus Solorio Garcia A01801489
