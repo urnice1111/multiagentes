@@ -3,7 +3,7 @@ from agents import Vacoom
 import mesa
 
 class Model(mesa.Model):
-    def __init__(self, n_agents=10, n=5, m=5, d_p=0.3, rng=None):
+    def __init__(self, n_agents=10, n=50, m=50, d_p=0.3, rng=None):
         super().__init__(rng=rng)
         self.dirty_cells = 0
         self.agents_movements = 0
@@ -26,6 +26,8 @@ class Model(mesa.Model):
             self.running = False
             self.final_stats()
 
-    def final_stats(self):
-        print(f"Total movements: {self.agents_movements}")
-        print(f"Dirty cells cleaned: {self.initial_dirty_cells - self.dirty_cells}/{self.initial_dirty_cells}")
+    def final_stats(self) -> tuple[int, float]:
+        # print(f"Total movements: {self.agents_movements}")
+        # print(f"Dirty cells cleaned: {self.initial_dirty_cells - self.dirty_cells}/{self.initial_dirty_cells}")
+
+        return (self.agents_movements, (self.initial_dirty_cells - self.dirty_cells)/self.initial_dirty_cells)
