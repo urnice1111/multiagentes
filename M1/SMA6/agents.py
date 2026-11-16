@@ -2,8 +2,8 @@
 # M1. Actividad Agentes Aspiradoras
 #
 # Autores:
-    # A01754754 Alexis Maximiliano Alva Martínez
-    # A01777771 Néstor Daniel Huidobro Aguilar
+# A01754754 Alexis Maximiliano Alva Martínez
+# A01754717 Néstor Daniel Huidobro Aguilar
 # ----------------------------------------------------------
 """Comportamiento de los agentes aspiradores"""
 from mesa.discrete_space import CellAgent
