@@ -10,6 +10,7 @@ class Vacoom(CellAgent):
 
     def step(self):
         if self.cell.dirty:
+            print(f"Cell cleaned at {self.cell.position}. I'm {self.unique_id} agent.")
             self.cell.dirty = 0
             return
         self.move()
