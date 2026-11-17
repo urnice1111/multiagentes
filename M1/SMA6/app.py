@@ -42,13 +42,13 @@ if __name__ == "__main__":
     params = {
         "ancho": 10,
         "alto": 10,
-        "num_agentes": [1, 2, 4, 8, 16, 32],
+        "num_agentes": [1, 2, 4, 8, 16, 32,64],
         "porcentaje_sucio": 0.3,
         "tiempo_maximo": 1000
     }
 
-    # 100 repeticiones por configuración
-    semillas = list(range(100))
+    # 30 repeticiones por configuración
+    semillas = list(range(30))
 
     results = mesa.batch_run(
         ModeloLimpieza,
