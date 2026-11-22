@@ -1,7 +1,8 @@
+import heapq
 from collections import deque
 
 from mesa.discrete_space import OrthogonalMooreGrid
-from car_agent import Car
+from agents import Car, Pedestrian
 import mesa
 
 # City map from the PDF: 38 columns x 54 rows, row 1 at the top.
@@ -99,13 +100,16 @@ TRAFFIC_LIGHTS = [
 ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "+": "^v<>"}
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
+CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
 
 
 class CityModel(mesa.Model):
-    """City grid with roads, parkings and traffic lights. Cars are the only agents."""
+    """City grid with roads, sidewalks, parkings and traffic lights; cars and pedestrians."""
 
-    def __init__(self, trips="1-25, 14-33, 39-4", light_period=10, rng=None):
-        """trips: (origin, destination) parking pairs, as a list or text like "1-25, 14-33"."""
+    def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
+                 light_period=10, rng=None):
+        """trips / pedestrians: (origin, destination) parking pairs,
+        as a list or as text like "1-25, 14-33". One agent per pair."""
         super().__init__(rng=rng)
 
         self.height = len(CITY_MAP)
@@ -129,6 +133,14 @@ class CityModel(mesa.Model):
         self.parkings = {n: self.grid[self.to_xy(c, r)] for n, (c, r) in PARKINGS.items()}
         self.parking_cells = set(self.parkings.values())
 
+        # Sidewalks: the edge of every block, i.e. building cells next to a road.
+        # Pedestrians walk on sidewalks, medians and parkings, and cross the road.
+        self.sidewalks = {
+            pos for pos in self.buildings
+            if any(n.coordinate in self.roads for n in self.grid[pos].connections.values())
+        }
+        self.walkable = self.sidewalks | self.medians | {c.coordinate for c in self.parking_cells}
+
         # Traffic lights: (x, y) -> True if green
         self.lights = {}
         for cells, green in TRAFFIC_LIGHTS:
@@ -137,21 +149,30 @@ class CityModel(mesa.Model):
         self.light_period = light_period
 
         # Property layers, used by the visualization to draw the map
-        for name in ("building", "median", "parking", "green_light", "red_light"):
+        for name in ("building", "sidewalk", "median", "parking", "green_light", "red_light"):
             self.grid.create_property_layer(name, default_value=0, dtype=int)
         for pos in self.buildings:
             self.grid[pos].building = 1
+        for pos in self.sidewalks:
+            self.grid[pos].sidewalk = 1
         for pos in self.medians:
             self.grid[pos].median = 1
         for cell in self.parking_cells:
             cell.parking = 1
         self.update_light_layers()
 
-        # One car per trip: (origin parking, destination parking)
-        if isinstance(trips, str):
-            trips = [tuple(int(n) for n in t.split("-")) for t in trips.split(",") if t.strip()]
-        for origin, destination in trips:
+        # One agent per (origin parking, destination parking) pair
+        for origin, destination in self.parse_trips(trips):
             Car(self, self.parkings[origin], self.parkings[destination])
+        for origin, destination in self.parse_trips(pedestrians):
+            Pedestrian(self, self.parkings[origin], self.parkings[destination])
+
+    @staticmethod
+    def parse_trips(trips):
+        """Accept [(1, 25), ...] or text like "1-25, 14-33"."""
+        if isinstance(trips, str):
+            return [tuple(int(n) for n in t.split("-")) for t in trips.split(",") if t.strip()]
+        return list(trips)
 
     def to_xy(self, col, row):
         """PDF (column, row) -> grid (x, y), so the grid looks like the PDF when drawn."""
@@ -206,8 +227,52 @@ class CityModel(mesa.Model):
                     queue.append(nxt)
         return None
 
+    def is_road(self, cell):
+        return cell.coordinate in self.roads
+
+    def walk_route(self, start, goal):
+        """Cheapest walking path from start to goal (start not included), or None.
+
+        Pedestrians move in 4 directions on sidewalks, medians and parkings. They may
+        step onto the road only to cross it in a straight line, and road cells cost
+        CROSSING_COST, so they walk around a block rather than along the street.
+        """
+        # A search state is (cell, direction it is crossing in, or None on a sidewalk)
+        best = {(start, None): 0}
+        came_from = {(start, None): None}
+        heap = [(0, 0, start, None)]
+        tie = 0
+        while heap:
+            cost, _, cell, crossing = heapq.heappop(heap)
+            if cell is goal:
+                path, state = [], (cell, crossing)
+                while came_from[state] is not None:
+                    path.append(state[0])
+                    state = came_from[state]
+                return path[::-1]
+            if cost > best[(cell, crossing)]:
+                continue
+            for d, offset in MOVES.items():
+                if crossing and d != crossing:
+                    continue  # on the road: keep crossing straight
+                nxt = cell.connections.get(offset)
+                if nxt is None:
+                    continue
+                if self.is_road(nxt):
+                    state, step_cost = (nxt, d), CROSSING_COST
+                elif nxt.coordinate in self.walkable:
+                    state, step_cost = (nxt, None), 1
+                else:
+                    continue
+                if cost + step_cost < best.get(state, float("inf")):
+                    best[state] = cost + step_cost
+                    came_from[state] = (cell, crossing)
+                    tie += 1
+                    heapq.heappush(heap, (cost + step_cost, tie, *state))
+        return None
+
     def step(self):
-        """Switch the lights every light_period steps, move the cars, stop when all arrived."""
+        """Switch the lights every light_period steps, move everyone, stop when all arrived."""
         if self.steps % self.light_period == 0:
             for pos in self.lights:
                 self.lights[pos] = not self.lights[pos]
@@ -215,5 +280,5 @@ class CityModel(mesa.Model):
 
         self.agents.shuffle_do("step")
 
-        if all(car.arrived for car in self.agents):
+        if all(agent.arrived for agent in self.agents):
             self.running = False

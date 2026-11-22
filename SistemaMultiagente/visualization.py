@@ -1,16 +1,22 @@
 from model import CityModel
+from agents import Car
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
 
 
-def agent_portrayal(car):
-    # Driving cars in orange, cars that reached their parking in gray
-    color = "tab:gray" if car.arrived else "tab:orange"
-    return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
+def agent_portrayal(agent):
+    # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
+    if isinstance(agent, Car):
+        color = "tab:gray" if agent.arrived else "tab:orange"
+        return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
+    color = "tab:gray" if agent.arrived else "deeppink"
+    return AgentPortrayalStyle(color=color, marker="s", size=12, edgecolors="black",
+                               linewidths=0.5, zorder=3)
 
 
 LAYER_COLORS = {
     "building": "tab:blue",
+    "sidewalk": "lightsteelblue",
     "median": "black",
     "parking": "gold",
     "green_light": "limegreen",
@@ -29,7 +35,12 @@ model_params = {
     "trips": {
         "type": "InputText",
         "value": "1-25, 14-33, 39-4",
-        "label": "Trips (origin-destination parkings)",
+        "label": "Car trips (origin-destination parkings)",
+    },
+    "pedestrians": {
+        "type": "InputText",
+        "value": "3-20, 21-9, 30-16",
+        "label": "Pedestrian trips (origin-destination parkings)",
     },
     "light_period": {
         "type": "SliderInt",
