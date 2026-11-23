@@ -1,0 +1,947 @@
+REFERENCIAS INDIVIDUALES - NESTOR
+
+Completar URL de origen, autor y licencia.
+No se atribuyen licencias no verificadas.
+
+Automovil: Lamborghini_Aventador.obj.meta
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Automovil: Lamborghini_Aventador.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Automovil: Lamborginhi Aventador_diffuse.jpeg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Automovil: Lamborginhi Aventador_spec.jpeg.meta
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Semaforo: StopLight_1370.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Semaforo: StopLight_1370.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Senalamiento: 1358 Stop Sign.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Senalamiento: 1358 Stop Sign.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Senalamiento: 1358 Stop Sign.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: Preview.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: Preview (Variation A).png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: Preview (Variation B).png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: Sample.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: License.txt
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-g.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-f.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-d.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-e.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning-wide.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-a.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-b.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-c.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-h.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-i.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-k.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang-wide.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-j.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-n.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-m.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-l.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-a.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-b.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-c.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-g.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-f.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-d.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-e.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-d.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-n.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-e.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-m.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-l.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-b.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-h.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-i.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-c.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-b.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-a.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-a.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-k.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-j.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-a.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-b.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: variation-b.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: variation-a.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-a.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-c.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-b.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-f.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-g.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning-wide.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-e.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-d.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-n.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-l.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-m.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-i.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-h.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-j.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang-wide.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-k.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-f.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-g.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-e.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-d.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-a.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-c.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-b.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-a.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-b.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-c.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-i.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-h.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-b.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-b.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-a.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-j.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-k.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-a.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-e.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-n.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-d.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-l.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-m.fbx
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-e.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-d.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-n.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-l.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-f.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-g.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-m.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-i.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-c.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-b.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-h.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-j.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-a.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-k.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang-wide.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-j.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-a.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-b.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-a.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-a.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-k.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-i.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-b.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-c.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-a.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-c.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-b.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-b.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-h.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-l.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-f.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-g.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-m.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning-wide.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-e.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-e.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-d.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-d.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-n.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-c.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-a.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-b.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-c.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-i.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-h.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-b.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-b.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-b.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-a.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-j.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-k.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-a.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-a.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-e.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-e.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning-wide.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-n.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-d.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-d.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-f.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-l.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-m.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-g.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-f.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-l.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-m.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-g.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-e.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-n.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-d.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-j.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang-wide.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-k.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-a.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-c.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-i.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-h.mtl
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-b.obj
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-a.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-c.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-b.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-f.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-g.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-e.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-d.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-e.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-n.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-d.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-l.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-m.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-b.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-a.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-c.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-i.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-h.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-b.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-wide-a.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-parasol-b.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-j.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-k.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-skyscraper-a.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-f.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-g.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-awning-wide.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-e.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-d.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-a.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-c.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: low-detail-building-b.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-i.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-h.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-j.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: detail-overhang-wide.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-k.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-n.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-l.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: building-m.glb
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: colormap.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: colormap.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular_Referencia: colormap.png
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Asfalto: Road006_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Asfalto: Road015C_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Edificios: Concrete031_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Edificios: Facade010_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Edificios: Facade019A_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Pasto: Grass005_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Pasto: Grass006_1K-JPG_Color.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular: pexels-andrzej-kidaj-2603951-4185048.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular: pexels-filirovska-4913828.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular: pexels-pragyanbezbo-34523690.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+Espectacular: pexels-zuzawar-8655746.jpg
+Fuente: PENDIENTE
+Licencia: PENDIENTE DE VERIFICAR
+
+
+RECURSOS NO ENCONTRADOS:
