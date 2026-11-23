@@ -1,14 +1,22 @@
 from model import CityModel
-from agents import Car
+from agents import Ambulance, Car
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
 
 
 def agent_portrayal(agent):
     # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
+    # Ambulances: white crosses with a red edge. Pedestrians in an emergency: red squares.
+    if isinstance(agent, Ambulance):
+        edge = "red" if agent.state in ("dispatched", "assisting") else "black"
+        return AgentPortrayalStyle(color="white", marker="P", size=70, edgecolors=edge,
+                                   linewidths=1.5, zorder=4)
     if isinstance(agent, Car):
         color = "tab:gray" if agent.arrived else "tab:orange"
         return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
+    if agent.state in ("emergency", "being_assisted"):
+        return AgentPortrayalStyle(color="red", marker="s", size=30, edgecolors="black",
+                                   linewidths=1, zorder=3)
     color = "tab:gray" if agent.arrived else "deeppink"
     return AgentPortrayalStyle(color=color, marker="s", size=12, edgecolors="black",
                                linewidths=0.5, zorder=3)
@@ -41,6 +49,24 @@ model_params = {
         "type": "InputText",
         "value": "3-20, 21-9, 30-16",
         "label": "Pedestrian trips (origin-destination parkings)",
+    },
+    "ambulances": {
+        "type": "InputText",
+        "value": "27",
+        "label": "Ambulance base parkings",
+    },
+    "emergency_chance": {
+        "type": "SliderFloat",
+        "value": 0.02,
+        "label": "Emergency chance per walking step",
+        "min": 0.0,
+        "max": 0.1,
+        "step": 0.005,
+    },
+    "communication": {
+        "type": "Checkbox",
+        "value": True,
+        "label": "Right-of-way protocol (proposed scenario)",
     },
     "light_period": {
         "type": "SliderInt",
