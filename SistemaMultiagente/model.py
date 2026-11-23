@@ -2,14 +2,15 @@ import heapq
 from collections import deque
 
 from mesa.discrete_space import OrthogonalMooreGrid
-from agents import Car, Pedestrian
+from agents import Ambulance, Car, Pedestrian
 import mesa
 
 # City map from the PDF: 38 columns x 54 rows, row 1 at the top.
 #   #  building        M  median (camellón)     P  parking
 #   ^ v < >  one-way road
 #   - |      two-way road, one cell wide (horizontal / vertical)
-#   +        intersection: cars may turn any way
+#   +        intersection: takes the directions of the streets that cross it
+#   *        any direction (in front of parkings 25, 35, 39, to reach the other lane)
 CITY_MAP = """
 ####vvMM^^################vvvM^^^P####
 ####vvMM^^P###############vvvM^^^#####
@@ -23,7 +24,7 @@ CITY_MAP = """
 <<<<vvMM^^P###|####|######vvvM^^^#####
 MMMMvvMM^^####|P###|######vvvM^^^#####
 MMMM++<<++----------------vvvM^^^<<<<<
->>>>++>>++####|####|##P###vvvM^^^>>>+>
+>>>>++>>++####|####|##P###vvvM^^^>>>*>
 >>>>vvMM^^####|####|######vvvM^^^###P#
 ####vvMM^^####|####|######vvv<^^^#####
 ####vvMM^^####|####|######vvv>^^^#####
@@ -56,11 +57,11 @@ MMMM++<<++----------------vvvM^^^<<<<<
 #####vvM^^####|####|######vvvM^^^#####
 #####vvM^^####|####|######vvvM^^^#####
 #####vvM^^<<<<+<<<<+<<<<<<+++<+++<<<<<
-#####vvM^^>>>>+>>>>+>>>>>>+++>+++>>>+>
+#####vvM^^>>>>+>>>>+>>>>>>+++>+++>>>*>
 #####vvM^^#######P########vvv<^^^###P#
 #####vvM^^################vvv>^^^#####
 #####vvM^^P########+<<<<<<vvvM^^^#####
-####PvvM^^#########+>+>>>>vvvM^^^#####
+####PvvM^^#########+>*>>>>vvvM^^^#####
 #####vvM^^#########|#P####vvvM^^^#####
 #####vvM^^#########|#####PvvvM^^^#####
 #####vvM^^----------######vvvM^^^#####
@@ -97,20 +98,34 @@ TRAFFIC_LIGHTS = [
     ([(31, 49), (32, 49), (33, 49)], True),
 ]
 
-ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "+": "^v<>"}
+ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "+": "+", "*": "<>^v"}
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
 CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
 
 
 class CityModel(mesa.Model):
-    """City grid with roads, sidewalks, parkings and traffic lights; cars and pedestrians."""
+    """City grid with roads, sidewalks, parkings and traffic lights;
+    cars, pedestrians and ambulances."""
 
     def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
-                 light_period=10, rng=None):
-        """trips / pedestrians: (origin, destination) parking pairs,
-        as a list or as text like "1-25, 14-33". One agent per pair."""
+                 ambulances="27", emergency_chance=0.02, assist_time=5,
+                 communication=True, light_period=10, rng=None):
+        """
+        trips / pedestrians: (origin, destination) parking pairs, as a list or as
+            text like "1-25, 14-33". One agent per pair.
+        ambulances: base parking of each ambulance, e.g. "27, 11".
+        emergency_chance: chance per step that a walking pedestrian has an emergency.
+        assist_time: steps an ambulance spends assisting a pedestrian.
+        communication: True = proposed scenario (cars yield to ambulances when asked),
+            False = base scenario (no right-of-way protocol).
+        """
         super().__init__(rng=rng)
+        self.emergency_chance = emergency_chance
+        self.communication = communication
+        self.messages = []            # (step, sender, receiver, message), for debugging/reports
+        self.emergencies = []         # one record per emergency, for the metrics
+        self.crosswalks = {}          # road cell -> pedestrians crossing over it right now
 
         self.height = len(CITY_MAP)
         self.width = len(CITY_MAP[0])
@@ -129,6 +144,12 @@ class CityModel(mesa.Model):
                     self.buildings.add(pos)
                 elif char == "M":
                     self.medians.add(pos)
+
+        # Intersections: the directions of the streets that cross them
+        self.intersections = {pos for pos, dirs in self.roads.items() if dirs in ("+", "<>^v")}
+        crossing = {pos: self.crossing_directions(pos)
+                    for pos, dirs in self.roads.items() if dirs == "+"}
+        self.roads.update(crossing)
 
         self.parkings = {n: self.grid[self.to_xy(c, r)] for n, (c, r) in PARKINGS.items()}
         self.parking_cells = set(self.parkings.values())
@@ -166,6 +187,11 @@ class CityModel(mesa.Model):
             Car(self, self.parkings[origin], self.parkings[destination])
         for origin, destination in self.parse_trips(pedestrians):
             Pedestrian(self, self.parkings[origin], self.parkings[destination])
+        if isinstance(ambulances, str):
+            ambulances = [int(n) for n in ambulances.split(",") if n.strip()]
+        self.service_area = self.find_service_area([self.parkings[b] for b in ambulances])
+        for base in ambulances:
+            Ambulance(self, self.parkings[base], assist_time)
 
     @staticmethod
     def parse_trips(trips):
@@ -226,6 +252,69 @@ class CityModel(mesa.Model):
                     came_from[nxt] = cell
                     queue.append(nxt)
         return None
+
+    def find_service_area(self, bases):
+        """Road cells an ambulance can reach from every base and drive back from.
+
+        Some one-way streets only lead off the map; an ambulance that went there
+        could never return. Emergencies only happen next to the service area.
+        """
+        if not bases:
+            return set()
+        road_cells = [self.grid[pos] for pos in self.roads]
+        forward = {c: [n for n in c.neighborhood if self.is_road(n) and self.can_move(c, n)]
+                   for c in road_cells}
+        backward = {c: [] for c in road_cells}
+        for c, nexts in forward.items():
+            for n in nexts:
+                backward[n].append(c)
+
+        def reach(starts, links):
+            seen, queue = set(starts), deque(starts)
+            while queue:
+                for n in links[queue.popleft()]:
+                    if n not in seen:
+                        seen.add(n)
+                        queue.append(n)
+            return seen
+
+        area = None
+        for base in bases:
+            exits = [n for n in base.neighborhood if self.is_road(n)]
+            entries = [n for n in exits if self.can_move(n, base, goal=base)]
+            cells = reach(exits, forward) & reach(entries, backward)
+            round_trip = any(self.route(base, other) and self.route(other, base)
+                             for other in self.parking_cells if other is not base)
+            if not round_trip:
+                number = {c: n for n, c in self.parkings.items()}[base]
+                raise ValueError(f"An ambulance at parking {number} could never leave and come back")
+            area = cells if area is None else area & cells
+        return area
+
+    def can_get_help(self, cell):
+        """Is there a road cell next to this cell where an ambulance can stop?"""
+        return any(n in self.service_area for n in
+                   (cell.connections.get(o) for o in MOVES.values()) if n is not None)
+
+    def send(self, sender, receiver, message):
+        """Record a protocol message between two agents."""
+        self.messages.append((self.steps, f"{type(sender).__name__} {sender.unique_id}",
+                              f"{type(receiver).__name__} {receiver.unique_id}", message))
+
+    def response_times(self):
+        """Steps from each emergency call to the ambulance's arrival (answered emergencies)."""
+        return [e["arrived"] - e["requested"] for e in self.emergencies if e["arrived"] is not None]
+
+    def crossing_directions(self, pos):
+        """Directions of an intersection: along each axis, those of the nearest street cell."""
+        dirs = set()
+        for axis in ("<>", "^v"):
+            for d in axis:
+                (x, y), (dx, dy) = pos, MOVES[d]
+                while self.roads.get((x, y)) == "+" or (x, y) == pos:
+                    x, y = x + dx, y + dy
+                dirs |= set(self.roads.get((x, y), "")) & set(axis)
+        return "".join(sorted(dirs))
 
     def is_road(self, cell):
         return cell.coordinate in self.roads

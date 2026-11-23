@@ -13,6 +13,7 @@ class Car(CellAgent):
         self.patience = patience      # steps to wait behind a car before looking for another way
         self.waiting = 0
         self.moves = 0
+        self.pulled_over = 0          # steps left waiting aside after yielding to an ambulance
 
         self.path = model.route(cell, destination)
         if self.path is None:
@@ -26,15 +27,18 @@ class Car(CellAgent):
         """Move one cell along the route unless a red light or another car is in the way."""
         if self.arrived:
             return
+        if self.pulled_over > 0:      # stay aside while the ambulance goes by
+            self.pulled_over -= 1
+            return
 
         nxt = self.path[0]
 
-        # Red light: don't drive into it (a car already on a light cell may go on)
-        if self.model.is_red(nxt) and self.cell.coordinate not in self.model.lights:
+        if self.must_stop_at(nxt):
             return
 
-        # Another car ahead, or one coming at us on a one-lane street: wait, then reroute
-        if self.is_occupied(nxt) or self.oncoming_car():
+        # Another car ahead, one coming at us on a one-lane street, or no room to
+        # leave the intersection ahead ("don't block the box"): wait, then reroute
+        if self.is_occupied(nxt) or self.oncoming_car() or self.box_blocked():
             self.waiting += 1
             if self.waiting >= self.patience + self.random.randint(0, 2):
                 self.reroute(avoid={nxt})
@@ -44,12 +48,69 @@ class Car(CellAgent):
         self.cell = nxt
         self.path.pop(0)
         self.moves += 1
-        self.arrived = not self.path
+        if not self.path:
+            self.on_arrival()
+
+    def box_blocked(self):
+        """Don't enter an intersection unless the cell where we leave it is free."""
+        inside = self.model.intersections
+        if self.cell.coordinate in inside:
+            return False  # already inside: keep going
+        if self.path[0].coordinate not in inside:
+            return False
+        for cell in self.path:
+            if cell.coordinate not in inside:
+                return self.is_occupied(cell)
+        return False
+
+    def must_stop_at(self, cell):
+        """Red light: don't drive into it (a car already on a light cell may go on)."""
+        return self.model.is_red(cell) and self.cell.coordinate not in self.model.lights
+
+    def on_arrival(self):
+        self.arrived = True
+
+    def request_priority(self, ambulance):
+        """Protocol: an ambulance asks this car for the right of way.
+
+        The car looks at the road around it (Figure 2 of the proposal): if there is a
+        free cell off the ambulance's way, it pulls over or changes lane and answers
+        that it yields; otherwise it answers that it cannot move right now.
+        """
+        model = self.model
+        model.send(ambulance, self, "request right of way")
+
+        ambulance_way = {ambulance.cell, *ambulance.path[:3]}
+        here = model.roads[self.cell.coordinate]
+        options = []
+        for cell in self.cell.neighborhood:
+            if cell in ambulance_way or not model.is_road(cell) or self.is_occupied(cell):
+                continue
+            # a legal move, or a sideways shift to a lane going the same way
+            if not (model.can_move(self.cell, cell) or model.roads[cell.coordinate] == here):
+                continue
+            new_path = model.route(cell, self.destination)
+            if new_path is not None:
+                options.append((len(new_path), cell, new_path))
+
+        if not options:
+            model.send(self, ambulance, "cannot move right now")
+            return False
+
+        _, cell, path = min(options, key=lambda option: option[0])
+        self.cell, self.path = cell, path
+        self.pulled_over = 2
+        self.waiting = 0
+        model.send(self, ambulance, "yielding")
+        return True
 
     def is_occupied(self, cell):
-        """Road cells fit one car, and cars stop for pedestrians; parkings fit any number."""
+        """Road cells fit one car, and cars stop for pedestrians on the road or about to
+        walk over that cell on their crossing; parkings fit any number."""
         if cell in self.model.parking_cells:
             return False
+        if self.model.crosswalks.get(cell):
+            return True
         return any(isinstance(agent, (Car, Pedestrian)) for agent in cell.agents)
 
     def oncoming_car(self):
@@ -87,7 +148,8 @@ class Pedestrian(CellAgent):
     """Walks from its parking to its destination parking along sidewalks, crossing streets safely.
 
     States: "walking" on a sidewalk, "waiting" at the curb to cross, "crossing" the road,
-    "arrived". Later states (at a combi stop, on a combi, emergency) can be added here.
+    "arrived". With a medical emergency: "emergency" (asking for or waiting for an
+    ambulance), "being_assisted", and "attended" (done). Combi states can be added later.
     """
 
     def __init__(self, model, cell, destination, patience=10):
@@ -107,9 +169,18 @@ class Pedestrian(CellAgent):
         self.arrived = not self.path
         self.state = "arrived" if self.arrived else "walking"
 
+        self.ambulance = None         # ambulance that confirmed it is coming
+        self.emergency = None         # record of the emergency, for the metrics
+        self.next_call = 0            # step to ask the ambulances again
+
     def step(self):
         """Walk one cell; at the curb, wait until it is safe to cross."""
         if self.arrived:
+            return
+        if self.state in ("emergency", "being_assisted"):
+            # Wait on the sidewalk; if no ambulance was available, ask again later
+            if self.ambulance is None and self.model.steps >= self.next_call:
+                self.call_ambulance()
             return
 
         nxt = self.path[0]
@@ -117,14 +188,22 @@ class Pedestrian(CellAgent):
 
         if self.model.is_road(nxt):
             # At the curb: only start crossing when it is safe
-            if not on_road and not self.can_cross():
-                self.state = "waiting"
-                self.waiting += 1
-                return
+            if not on_road:
+                if not self.can_cross():
+                    self.state = "waiting"
+                    self.waiting += 1
+                    return
+                # Claim the crossing: cars won't drive onto these cells until we pass
+                for cell in self.crossing_cells():
+                    self.model.crosswalks[cell] = self.model.crosswalks.get(cell, 0) + 1
             # Already crossing: never step into a car
             if self.has_car(nxt):
                 return
 
+        if on_road:   # leaving this road cell: release it
+            self.model.crosswalks[self.cell] -= 1
+            if not self.model.crosswalks[self.cell]:
+                del self.model.crosswalks[self.cell]
         self.waiting = 0
         self.cell = nxt
         self.path.pop(0)
@@ -132,8 +211,47 @@ class Pedestrian(CellAgent):
         self.arrived = not self.path
         if self.arrived:
             self.state = "arrived"
+        elif self.model.is_road(nxt):
+            self.state = "crossing"
         else:
-            self.state = "crossing" if self.model.is_road(nxt) else "walking"
+            self.state = "walking"
+            # Emergencies only start on a sidewalk or median, where it is safe to wait
+            if (nxt not in self.model.parking_cells and self.model.can_get_help(nxt)
+                    and self.random.random() < self.model.emergency_chance):
+                self.start_emergency()
+
+    # --- Medical assistance protocol (Figure 3 of the proposal) ---
+
+    def start_emergency(self):
+        self.state = "emergency"
+        self.emergency = {"pedestrian": self.unique_id, "requested": self.model.steps,
+                          "confirmed": None, "arrived": None, "ambulance": None}
+        self.model.emergencies.append(self.emergency)
+        self.call_ambulance()
+
+    def call_ambulance(self):
+        """Ask the ambulances, nearest first, until one confirms."""
+        x, y = self.cell.coordinate
+        ambulances = sorted(
+            (a for a in self.model.agents if isinstance(a, Ambulance)),
+            key=lambda a: abs(a.cell.coordinate[0] - x) + abs(a.cell.coordinate[1] - y),
+        )
+        for ambulance in ambulances:
+            self.model.send(self, ambulance, "request medical assistance")
+            if ambulance.request_assistance(self):
+                self.ambulance = ambulance
+                self.emergency["confirmed"] = self.model.steps
+                self.emergency["ambulance"] = ambulance.unique_id
+                return
+        self.next_call = self.model.steps + 5   # wait for another unit
+
+    def assistance_arrived(self):
+        self.state = "being_assisted"
+        self.emergency["arrived"] = self.model.steps
+
+    def assistance_done(self):
+        self.state = "attended"
+        self.arrived = True
 
     def crossing_cells(self):
         """The road cells of the crossing just ahead."""
@@ -159,11 +277,102 @@ class Pedestrian(CellAgent):
         # cars stop for pedestrians on the road)
         if self.waiting < self.patience:
             cells = set(crossing)
-            for car in self.model.agents_by_type.get(Car, []):
-                if car.path and car.path[0] in cells:
+            for car in self.model.agents:
+                if isinstance(car, Car) and car.path and car.path[0] in cells:
                     return False
         return True
 
     @staticmethod
     def has_car(cell):
         return any(isinstance(agent, Car) for agent in cell.agents)
+
+
+class Ambulance(Car):
+    """Waits at its base parking; goes to pedestrians who ask for medical assistance.
+
+    States: "idle" at the base, "dispatched" (on its way, siren on), "assisting",
+    and "returning" to the base (siren off, drives like a normal car).
+    On a mission it may cross red lights (it still never drives into an occupied
+    cell) and, in the proposed scenario, asks the cars ahead for the right of way.
+    """
+
+    def __init__(self, model, base, assist_time=5):
+        super().__init__(model, base, base)
+        self.base = base
+        self.assist_time = assist_time
+        self.state = "idle"
+        self.patient = None
+        self.assist_left = 0
+
+    def step(self):
+        if self.state == "assisting":
+            self.assist_left -= 1
+            if self.assist_left <= 0:
+                self.model.send(self, self.patient, "assistance finished")
+                self.patient.assistance_done()
+                self.patient = None
+                self.go_to(self.base, "returning")
+            return
+        if self.state == "dispatched" and self.model.communication:
+            self.ask_for_right_of_way()
+        super().step()
+
+    def must_stop_at(self, cell):
+        if self.state == "dispatched":
+            return False          # siren on: may cross on red
+        return super().must_stop_at(cell)
+
+    def ask_for_right_of_way(self):
+        """Protocol (Figure 2): ask each car on the next cells of the route to clear the way."""
+        for cell in self.path[:2]:
+            if cell in self.model.parking_cells:
+                continue
+            for agent in list(cell.agents):
+                if isinstance(agent, Car) and not isinstance(agent, Ambulance):
+                    agent.request_priority(self)
+
+    def request_assistance(self, pedestrian):
+        """Protocol (Figure 3): confirm and go if available, otherwise say so."""
+        if self.state not in ("idle", "returning"):
+            self.model.send(self, pedestrian, "unavailable")
+            return False
+
+        # Stop on a road cell next to the pedestrian, the one with the shortest route
+        best = None
+        for offset in MOVES:
+            stop = pedestrian.cell.connections.get(offset)
+            if stop not in self.model.service_area:
+                continue  # also skips cells it could not drive back from
+            path = [] if stop is self.cell else self.model.route(self.cell, stop)
+            if path is not None and (best is None or len(path) < len(best[1])):
+                best = (stop, path)
+        if best is None:
+            self.model.send(self, pedestrian, "unavailable")
+            return False
+
+        self.patient = pedestrian
+        self.model.send(self, pedestrian, "assistance confirmed")
+        self.go_to(best[0], "dispatched", best[1])
+        return True
+
+    def go_to(self, goal, state, path=None):
+        self.destination = goal
+        self.path = path if path is not None else (self.model.route(self.cell, goal) or [])
+        self.state = state
+        self.arrived = False
+        self.waiting = 0
+        if not self.path:
+            self.on_arrival()
+
+    def on_arrival(self):
+        if self.state == "dispatched":
+            self.model.send(self, self.patient, "arrived")
+            self.patient.assistance_arrived()
+            self.state = "assisting"
+            self.assist_left = self.assist_time
+        else:
+            self.state = "idle"
+            self.arrived = True
+
+
+MOVES = ((0, 1), (0, -1), (1, 0), (-1, 0))
