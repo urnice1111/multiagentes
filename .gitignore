@@ -182,3 +182,9 @@ cython_debug/
 
 # macOS
 .DS_Store
+
+
+
+
+#personal stuff, remove this if a file with this exact name is needed lol
+SistemaMultiagente/tests.py

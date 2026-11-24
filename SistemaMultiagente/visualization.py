@@ -41,9 +41,12 @@ def propertylayer_portrayal(layer):
 
 model_params = {
     "trips": {
-        "type": "InputText",
-        "value": "1-25, 14-33, 39-4",
-        "label": "Car trips (origin-destination parkings)",
+        "type": "SliderInt",
+        "value": 10,
+        "min": 1,
+        "max": 1000,
+        "step": 1,
+        "label": "Car agents",
     },
     "pedestrians": {
         "type": "InputText",
