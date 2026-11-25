@@ -105,13 +105,16 @@ class Car(CellAgent):
         return True
 
     def is_occupied(self, cell):
-        """Road cells fit one car, and cars stop for pedestrians on the road or about to
-        walk over that cell on their crossing; parkings fit any number."""
+        """Road cells fit one car (plus one motorcycle between lanes, see model.fits), and
+        cars stop for pedestrians on the road or about to walk over that cell on their
+        crossing; parkings fit any number."""
         if cell in self.model.parking_cells:
             return False
         if self.model.crosswalks.get(cell):
             return True
-        return any(isinstance(agent, (Car, Pedestrian)) for agent in cell.agents)
+        others = [a for a in cell.agents
+                  if isinstance(a, (Car, Pedestrian)) and a is not self]
+        return not self.model.fits(cell, [*others, self])
 
     def oncoming_car(self):
         """Is a car driving toward us on the one-lane, two-way stretch ahead?
@@ -374,5 +377,21 @@ class Ambulance(Car):
             self.state = "idle"
             self.arrived = True
 
+
+class Motorcycle(Car):
+    def __init__(self, model, cell, destination, patience=2):
+        super().__init__(model, cell, destination, patience)
+        self.splitting_steps = 0
+
+    @property
+    def splitting(self):
+        return self.model.is_road(self.cell) and any(
+            isinstance(a, Car) and a is not self for a in self.cell.agents
+        )
+
+    def step(self):
+        super().step()
+        if not self.arrived and self.splitting:
+            self.splitting_steps += 1
 
 MOVES = ((0, 1), (0, -1), (1, 0), (-1, 0))

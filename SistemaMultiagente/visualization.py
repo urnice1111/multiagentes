@@ -1,5 +1,5 @@
 from model import CityModel
-from agents import Ambulance, Car
+from agents import Ambulance, Car, Motorcycle
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
 
@@ -7,10 +7,15 @@ from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyl
 def agent_portrayal(agent):
     # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
     # Ambulances: white crosses with a red edge. Pedestrians in an emergency: red squares.
+    # Motorcycles: small purple diamonds, cyan while riding between lanes.
     if isinstance(agent, Ambulance):
         edge = "red" if agent.state in ("dispatched", "assisting") else "black"
         return AgentPortrayalStyle(color="white", marker="P", size=70, edgecolors=edge,
                                    linewidths=1.5, zorder=4)
+    if isinstance(agent, Motorcycle):  # before Car: it is a subclass
+        color = "tab:gray" if agent.arrived else "cyan" if agent.splitting else "purple"
+        return AgentPortrayalStyle(color=color, marker="D", size=10, edgecolors="black",
+                                   linewidths=0.5, zorder=3)
     if isinstance(agent, Car):
         color = "tab:gray" if agent.arrived else "tab:orange"
         return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
@@ -44,6 +49,11 @@ model_params = {
         "type": "InputText",
         "value": "1-25, 14-33, 39-4",
         "label": "Car trips (origin-destination parkings)",
+    },
+    "motorcycles": {
+        "type": "InputText",
+        "value": "1-32, 15-4",
+        "label": "Motorcycle trips (origin-destination parkings)",
     },
     "pedestrians": {
         "type": "InputText",
