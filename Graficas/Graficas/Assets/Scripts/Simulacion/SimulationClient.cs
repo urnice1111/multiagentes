@@ -22,6 +22,11 @@ public class SimulationClient : MonoBehaviour
     public GameObject ambulanceTemplate;
     public Transform agentsParent;
     public float fadeSeconds = 0.4f;
+    public bool normalizarTamanos = true;
+    public float alturaPeaton = 0.34f;
+    public float largoAuto = 0.85f;
+    public float largoAmbulancia = 0.95f;
+    [Range(0f, 45f)] public float anguloCambioCarril = 20f;
 
     [Header("Semáforos")]
     public Transform[] semaforos;
@@ -29,7 +34,7 @@ public class SimulationClient : MonoBehaviour
     public Color rojo = new Color(1f, 0.1f, 0.1f);
     public float intensidadEmision = 4f;
     public bool indicadoresVisibles = true;
-    public float alturaIndicador = 0.35f;
+    public float brilloLente = 2.5f;
 
     static readonly int[][] LightGroups =
     {
@@ -58,7 +63,11 @@ public class SimulationClient : MonoBehaviour
     readonly Dictionary<Vector2Int, int> cellToLight = new Dictionary<Vector2Int, int>();
     Renderer[][] lightRenderers;
     readonly List<Renderer>[] indicators = new List<Renderer>[LightGroups.Length];
-    readonly List<Light>[] indicatorLights = new List<Light>[LightGroups.Length];
+    class Lamp { public Renderer red, yellow, green; }
+    List<Lamp>[] lamps;
+    Renderer[][] pedRenderers;
+    static readonly int[] BaseIds = { Shader.PropertyToID("baseColorFactor"), Shader.PropertyToID("_BaseColor"), Shader.PropertyToID("_Color") };
+    static readonly int[] EmisIds = { Shader.PropertyToID("emissiveFactor"), Shader.PropertyToID("_EmissionColor") };
     MaterialPropertyBlock block;
     bool running = true;
     bool requesting;
@@ -74,16 +83,27 @@ public class SimulationClient : MonoBehaviour
                 cellToLight[new Vector2Int(LightGroups[g][i] - 1, MapRows - LightGroups[g][i + 1])] = g;
 
         lightRenderers = new Renderer[semaforos != null ? semaforos.Length : 0][];
+        pedRenderers = new Renderer[lightRenderers.Length][];
         for (int i = 0; i < lightRenderers.Length; i++)
         {
             var list = new List<Renderer>();
+            var peds = new List<Renderer>();
             if (semaforos[i] != null)
                 foreach (var r in semaforos[i].GetComponentsInChildren<Renderer>(true))
+                {
                     if (r.name.StartsWith("Light_Color")) list.Add(r);
+                    else if (r.name.StartsWith("Pedestrian_Ligh")) peds.Add(r);
+                }
             lightRenderers[i] = list.ToArray();
+            pedRenderers[i] = peds.ToArray();
         }
+        CreateLenses();
 
         if (indicadoresVisibles) CreateIndicators();
+
+        var cam = Camera.main;
+        if (cam != null && cam.GetComponent<CamaraSeguimiento>() == null)
+            cam.gameObject.AddComponent<CamaraSeguimiento>().simulacion = this;
 
         StartCoroutine(Play());
     }
@@ -98,7 +118,6 @@ public class SimulationClient : MonoBehaviour
         for (int g = 0; g < LightGroups.Length; g++)
         {
             indicators[g] = new List<Renderer>();
-            indicatorLights[g] = new List<Light>();
 
             for (int i = 0; i < LightGroups[g].Length; i += 2)
             {
@@ -113,32 +132,60 @@ public class SimulationClient : MonoBehaviour
                 SetupIndicator(quad, unlit, g);
             }
 
-            // Esfera brillante arriba del poste
-            if (semaforos != null && g < semaforos.Length && semaforos[g] != null)
-            {
-                float top = semaforos[g].position.y + 1f;
-                var rs = semaforos[g].GetComponentsInChildren<Renderer>(true);
-                if (rs.Length > 0)
-                {
-                    Bounds b = rs[0].bounds;
-                    foreach (var r in rs) b.Encapsulate(r.bounds);
-                    top = b.max.y;
-                }
-                var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Destroy(ball.GetComponent<Collider>());
-                ball.name = $"Foco_{g + 1}";
-                ball.transform.SetParent(root, false);
-                ball.transform.position = new Vector3(semaforos[g].position.x, top + alturaIndicador, semaforos[g].position.z);
-                ball.transform.localScale = Vector3.one * 0.35f;
-                SetupIndicator(ball, unlit, g);
+        }
+    }
 
-                var light = ball.AddComponent<Light>();
-                light.type = LightType.Point;
-                light.range = 2.5f;
-                light.intensity = 3f;
-                indicatorLights[g].Add(light);
+    void CreateLenses()
+    {
+        Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        if (unlit == null) unlit = Shader.Find("Unlit/Color");
+        lamps = new List<Lamp>[lightRenderers.Length];
+        for (int g = 0; g < lightRenderers.Length; g++)
+        {
+            lamps[g] = new List<Lamp>();
+            foreach (var r in lightRenderers[g])
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                float rad = mb.extents.y;
+                float a = mb.min.x + rad, b = mb.max.x - rad;
+                float gx = Mathf.Abs(a) < Mathf.Abs(b) ? a : b;
+                float rx = gx == a ? b : a;
+                float y = mb.center.y, z = mb.center.z, th = mb.size.z;
+                lamps[g].Add(new Lamp
+                {
+                    green = Lens(r.transform, new Vector3(gx, y, z), rad, th, unlit, "Lente_Verde"),
+                    yellow = Lens(r.transform, new Vector3((gx + rx) * 0.5f, y, z), rad, th, unlit, "Lente_Amarillo"),
+                    red = Lens(r.transform, new Vector3(rx, y, z), rad, th, unlit, "Lente_Rojo"),
+                });
+                SetColors(r, new Color(0.15f, 0.15f, 0.15f), Color.black);
             }
         }
+    }
+
+    Renderer Lens(Transform parent, Vector3 local, float rad, float thick, Shader shader, string name)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Destroy(go.GetComponent<Collider>());
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = local;
+        go.transform.localRotation = Quaternion.identity;
+        go.transform.localScale = new Vector3(rad * 2.05f, rad * 2.05f, Mathf.Max(thick * 1.6f, rad * 0.4f));
+        var r = go.GetComponent<Renderer>();
+        if (shader != null) r.material = new Material(shader);
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        return r;
+    }
+
+    void SetColors(Renderer r, Color baseColor, Color emission)
+    {
+        r.GetPropertyBlock(block);
+        foreach (int id in BaseIds) block.SetColor(id, baseColor);
+        foreach (int id in EmisIds) block.SetColor(id, emission);
+        r.SetPropertyBlock(block);
     }
 
     void SetupIndicator(GameObject go, Shader shader, int g)
@@ -211,21 +258,21 @@ public class SimulationClient : MonoBehaviour
         Color c = green ? verde : rojo;
         if (indicators[g] != null)
             foreach (var r in indicators[g]) r.material.color = c;
-        if (indicatorLights[g] != null)
-            foreach (var l in indicatorLights[g]) l.color = c;
 
-        var s = semaforos[g] ? semaforos[g].GetComponent<SemaforoMesa>() : null;
-        if (s != null) { s.SetGreen(green); return; }
+        var s = semaforos != null && g < semaforos.Length && semaforos[g] ? semaforos[g].GetComponent<SemaforoMesa>() : null;
+        if (s != null) s.SetGreen(green);
 
-        if (g >= lightRenderers.Length) return;
-        foreach (var r in lightRenderers[g])
-        {
-            r.GetPropertyBlock(block);
-            block.SetColor("_BaseColor", c);
-            block.SetColor("_Color", c);
-            block.SetColor("_EmissionColor", c * intensidadEmision);
-            r.SetPropertyBlock(block);
-        }
+        if (lamps != null && g < lamps.Length)
+            foreach (var l in lamps[g])
+            {
+                l.green.material.color = green ? verde * brilloLente : verde * 0.12f;
+                l.red.material.color = green ? rojo * 0.12f : rojo * brilloLente;
+                l.yellow.material.color = new Color(0.12f, 0.09f, 0.02f);
+            }
+
+        if (pedRenderers != null && g < pedRenderers.Length)
+            foreach (var r in pedRenderers[g])
+                SetColors(r, green ? new Color(0.3f, 0.3f, 0.3f) : Color.white, green ? Color.black : Color.white * 1.5f);
     }
 
     void Sync(string kind, AgentData[] agents, GameObject[] templates, float h)
@@ -246,6 +293,7 @@ public class SimulationClient : MonoBehaviour
                 var go = Instantiate(template, target, Quaternion.identity, agentsParent);
                 go.name = $"{template.name}_{a.id}";
                 go.SetActive(true);
+                if (normalizarTamanos) Normalize(go, kind);
                 v = new View { go = go, from = target, rotFrom = go.transform.rotation, rotTo = go.transform.rotation };
                 views[key] = v;
             }
@@ -259,6 +307,27 @@ public class SimulationClient : MonoBehaviour
                 StartCoroutine(FadeOut(v.go));
             }
         }
+    }
+
+    void Normalize(GameObject go, string kind)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return;
+        Bounds b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        float medida = kind == "ped" ? b.size.y : Mathf.Max(b.size.x, b.size.z);
+        float objetivo = kind == "ped" ? alturaPeaton : kind == "amb" ? largoAmbulancia : largoAuto;
+        if (medida > 1e-4f) go.transform.localScale *= objetivo / medida;
+    }
+
+    public List<GameObject> ActiveAgents(string kind)
+    {
+        var list = new List<GameObject>();
+        foreach (var kv in views)
+            if (kv.Key.StartsWith(kind) && kv.Value.go != null && kv.Value.go.activeInHierarchy)
+                list.Add(kv.Value.go);
+        list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        return list;
     }
 
     IEnumerator FadeOut(GameObject go)
@@ -301,11 +370,19 @@ public class SimulationClient : MonoBehaviour
     {
         float turn = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / Mathf.Max(0.05f, turnSmoothing)));
         float side = Mathf.SmoothStep(0f, 1f, t);
+        float k = Mathf.Tan(anguloCambioCarril * Mathf.Deg2Rad) / 1.5f;
         foreach (var v in views.Values)
         {
             if (!v.go.activeSelf) continue;
             v.go.transform.position = v.from + v.forward * t + v.lateral * side;
-            v.go.transform.rotation = Quaternion.Slerp(v.rotFrom, v.rotTo, turn);
+            Quaternion rot = Quaternion.Slerp(v.rotFrom, v.rotTo, turn);
+            if (v.lateral.sqrMagnitude > 1e-4f)
+            {
+                Vector3 tangent = v.forward + v.lateral * (6f * t * (1f - t) * k);
+                tangent.y = 0f;
+                if (tangent.sqrMagnitude > 1e-4f) rot = Quaternion.LookRotation(tangent);
+            }
+            v.go.transform.rotation = rot;
         }
     }
 }
