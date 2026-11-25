@@ -1,5 +1,6 @@
 from model import CityModel
 from agents import Ambulance, Car
+from combi_agent import Combi
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
 
@@ -11,12 +12,19 @@ def agent_portrayal(agent):
         edge = "red" if agent.state in ("dispatched", "assisting") else "black"
         return AgentPortrayalStyle(color="white", marker="P", size=70, edgecolors=edge,
                                    linewidths=1.5, zorder=4)
+    if isinstance(agent, Combi):
+        edge = "white" if agent.stop_timer > 0 else "black"
+        return AgentPortrayalStyle(color="mediumseagreen", marker="s", size=60, edgecolors=edge,
+                                   linewidths=1.5, zorder=4)
     if isinstance(agent, Car):
         color = "tab:gray" if agent.arrived else "tab:orange"
         return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
     if agent.state in ("emergency", "being_assisted"):
         return AgentPortrayalStyle(color="red", marker="s", size=30, edgecolors="black",
                                    linewidths=1, zorder=3)
+    if agent.state == "waiting_combi":
+        return AgentPortrayalStyle(color="cyan", marker="s", size=20, edgecolors="black",
+                                    linewidths=0.8, zorder=3)
     color = "tab:gray" if agent.arrived else "deeppink"
     return AgentPortrayalStyle(color=color, marker="s", size=12, edgecolors="black",
                                linewidths=0.5, zorder=3)
@@ -27,6 +35,7 @@ LAYER_COLORS = {
     "sidewalk": "lightsteelblue",
     "median": "black",
     "parking": "gold",
+    "bus_stop": "darkviolet",
     "green_light": "limegreen",
     "red_light": "red",
 }
@@ -57,6 +66,14 @@ model_params = {
         "type": "InputText",
         "value": "27",
         "label": "Ambulance base parkings",
+    },
+    "combis":{
+        "type": "SliderInt",
+        "value": 2,
+        "label": "Combis",
+        "min": 0,
+        "max": 4,
+        "step": 1,
     },
     "emergency_chance": {
         "type": "SliderFloat",
