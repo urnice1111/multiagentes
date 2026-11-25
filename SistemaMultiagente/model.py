@@ -111,7 +111,7 @@ class CityModel(mesa.Model):
     # def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
     def __init__(self, trips : int = 100, pedestrians="3-20, 21-9, 30-16",
                  ambulances="27", emergency_chance=0.02, assist_time=5,
-                 communication=True, light_period=10, rng=None):
+                 communication=True, light_period=10, rng=None, debug_mode : bool = False):
         """
         trips / pedestrians: (origin, destination) parking pairs, as a list or as
             text like "1-25, 14-33". One agent per pair.
@@ -188,7 +188,8 @@ class CityModel(mesa.Model):
             try:
                 Car(self, self.parkings[origin], self.parkings[destination])
             except ValueError as e:
-                print(e)
+                if debug_mode:
+                    print(e)
         for origin, destination in self.parse_trips(pedestrians):
             Pedestrian(self, self.parkings[origin], self.parkings[destination])
         if isinstance(ambulances, str):
