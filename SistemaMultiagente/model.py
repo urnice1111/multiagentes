@@ -4,6 +4,7 @@ import random
 
 from mesa.discrete_space import OrthogonalMooreGrid
 from agents import Ambulance, Car, Pedestrian
+from combi_agent import Combi, CombiPassenger
 import mesa
 
 import heapq
@@ -103,6 +104,14 @@ TRAFFIC_LIGHTS = [
     ([(31, 49), (32, 49), (33, 49)], True),
 ]
 
+# Bus stops for the combis: stop number -> (column, row), on the curb lane.
+BUS_STOPS = {
+    1: (27, 8),
+    2: (27, 33),
+    3: (33, 40),
+    4: (33, 15),
+}
+
 ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "+": "+", "*": "<>^v"}
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
@@ -114,17 +123,19 @@ class CityModel(mesa.Model):
     cars, pedestrians and ambulances."""
     # def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
     def __init__(self, trips : int = 100, pedestrians="3-20, 21-9, 30-16",
-                 ambulances="27", emergency_chance=0.02, assist_time=5,
+                 ambulances="27", combis=2, emergency_chance=0.02, assist_time=5,
                  communication=True, light_period=10, rng=None, debug_mode : bool = False):
         """
         trips / pedestrians: (origin, destination) parking pairs, as a list or as
-            text like "1-25, 14-33". One agent per pair.
+        text like "1-25, 14-33". One agent per pair.
         ambulances: base parking of each ambulance, e.g. "27, 11".
+        combis: number of combis running the bus-stop loop (max one per stop).
         emergency_chance: chance per step that a walking pedestrian has an emergency.
         assist_time: steps an ambulance spends assisting a pedestrian.
-        communication: True = proposed scenario (cars yield to ambulances when asked),
-            False = base scenario (no right-of-way protocol).
-        """
+        communication: True = proposed scenario (cars yield to ambulances when asked,
+        combis only stop when someone gets on or off),
+        False = base scenario (no protocols).
+    """
         super().__init__(rng=rng)
         self.emergency_chance = emergency_chance
         self.communication = communication
@@ -157,6 +168,7 @@ class CityModel(mesa.Model):
         self.roads.update(crossing)
 
         self.parkings = {n: self.grid[self.to_xy(c, r)] for n, (c, r) in PARKINGS.items()}
+        self.bus_stops = {n: self.grid[self.to_xy(c, r)] for n, (c, r) in BUS_STOPS.items()}
         self.parking_cells = set(self.parkings.values())
 
         # Sidewalks: the edge of every block, i.e. building cells next to a road.
@@ -175,7 +187,7 @@ class CityModel(mesa.Model):
         self.light_period = light_period
 
         # Property layers, used by the visualization to draw the map
-        for name in ("building", "sidewalk", "median", "parking", "green_light", "red_light"):
+        for name in ("building", "sidewalk", "median", "parking","bus_stop", "green_light", "red_light"):
             self.grid.create_property_layer(name, default_value=0, dtype=int)
         for pos in self.buildings:
             self.grid[pos].building = 1
@@ -185,6 +197,8 @@ class CityModel(mesa.Model):
             self.grid[pos].median = 1
         for cell in self.parking_cells:
             cell.parking = 1
+        for cell in self.bus_stops.values():
+            cell.bus_stop = 1
         self.update_light_layers()
 
         # One agent per (origin parking, destination parking) pair
@@ -194,8 +208,16 @@ class CityModel(mesa.Model):
             except ValueError as e:
                 if debug_mode:
                     print(e)
+
+            # Combis: each one runs the bus-stop loop, starting at a different stop
+        loop = list(BUS_STOPS)                     # [1, 2, 3, 4]
+        self.combis = [Combi(self, loop[i:] + loop[:i]) for i in range(min(combis, len(loop)))]
+        self.combi_routes = [combi.route for combi in self.combis]
+        self.waiting_at = {n: [] for n in BUS_STOPS}   # stop -> pedestrians waiting there
+        self.stop_sidewalks = {n: self.next_to_stop(cell) for n, cell in self.bus_stops.items()}
+        
         for origin, destination in self.parse_trips(pedestrians):
-            Pedestrian(self, self.parkings[origin], self.parkings[destination])
+            CombiPassenger(self, self.parkings[origin], self.parkings[destination])
         if isinstance(ambulances, str):
             ambulances = [int(n) for n in ambulances.split(",") if n.strip()]
         self.service_area = self.find_service_area([self.parkings[b] for b in ambulances])
@@ -214,6 +236,14 @@ class CityModel(mesa.Model):
             return [tuple(int(n) for n in t.split("-")) for t in trips.split(",") if t.strip()]
         return list(trips)
 
+    def next_to_stop(self, stop):
+        """The sidewalk (or parking) cell next to a bus stop, where pedestrians wait."""
+        for offset in MOVES.values():
+            cell = stop.connections.get(offset)
+            if cell is not None and cell.coordinate in self.walkable:
+                return cell
+        raise ValueError(f"Bus stop {stop.coordinate} has no sidewalk next to it")
+    
     def to_xy(self, col, row):
         """PDF (column, row) -> grid (x, y), so the grid looks like the PDF when drawn."""
         return col - 1, self.height - row
@@ -423,5 +453,5 @@ class CityModel(mesa.Model):
 
         self.agents.shuffle_do("step")
 
-        if all(agent.arrived for agent in self.agents):
+        if all(agent.arrived for agent in self.agents if not isinstance(agent, Combi)):
             self.running = False
