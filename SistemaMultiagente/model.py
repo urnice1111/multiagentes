@@ -6,6 +6,10 @@ from mesa.discrete_space import OrthogonalMooreGrid
 from agents import Ambulance, Car, Pedestrian
 import mesa
 
+import heapq
+import math
+from itertools import count
+
 # City map from the PDF: 38 columns x 54 rows, row 1 at the top.
 #   #  building        M  median (camellón)     P  parking
 #   ^ v < >  one-way road
@@ -262,6 +266,46 @@ class CityModel(mesa.Model):
                     came_from[nxt] = cell
                     queue.append(nxt)
         return None
+
+    def route_a_star(self, start, goal, avoid=()):
+        counter = count()
+        visited = set()
+        came_from = {start: (start, 0, 0)}  # (parent, g_cost, h_cost)
+        pq = []
+        heapq.heappush(pq, (0, next(counter), start))
+
+        while pq:
+            f, _, current = heapq.heappop(pq)
+            if current in visited:
+                continue
+            visited.add(current)
+
+            if current == goal:
+                path = []
+                while current != start:
+                    path.append(current)
+                    current = came_from[current][0]
+                return path[::-1]
+
+            for nxt in current.neighborhood:
+                if nxt in visited or nxt in avoid or not self.can_move(current, nxt, goal):
+                    continue
+
+                new_g = came_from[current][1] + 1
+                if nxt not in came_from or new_g < came_from[nxt][1]:
+                    h = self.get_heuristic(nxt, goal)
+                    came_from[nxt] = (current, new_g, h)
+                    heapq.heappush(pq, (new_g + h, next(counter), nxt))
+
+        return None
+
+
+    def get_heuristic(self, cell, goal) -> int:
+        """Get heuristic from cell to goal with Chebyshev distance"""
+        x1, y1 = cell.coordinate
+        x2, y2 = goal.coordinate
+
+        return max(abs(x2 - x1), abs(y2 - y1))
 
     def find_service_area(self, bases):
         """Road cells an ambulance can reach from every base and drive back from.

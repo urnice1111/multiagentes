@@ -5,8 +5,8 @@ from agents import Car, Pedestrian, Ambulance
 app = Flask(__name__)
 model = CityModel()
 
-def frame(m):
-    def xy(a):
+def frame(m : CityModel) -> dict:
+    def xy(a : dict):
         x, y = a.cell.coordinate
         return {"id": a.unique_id, "x": x, "y": y}
     return {
@@ -21,7 +21,7 @@ def frame(m):
 @app.get("/steps")
 def steps():
     n = request.args.get("n", default=5, type=int)
-    frames = []
+    frames : list[dict]= []
     for _ in range(n):
         if not model.running:
             break

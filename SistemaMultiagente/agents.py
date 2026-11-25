@@ -9,7 +9,7 @@ class Car(CellAgent):
     
 
     def __init__(self, model, cell, destination, patience=3):
-        path = model.route(cell,destination)
+        path = model.route_a_star(cell,destination)
         if path is None:
             number = {c: n for n, c in model.parkings.items()}
             raise ValueError(
@@ -25,11 +25,6 @@ class Car(CellAgent):
         self.pulled_over = 0          # steps left waiting aside after yielding to an ambulance
 
         self.path = path
-        if self.path is None:
-            number = {c: n for n, c in model.parkings.items()}
-            raise ValueError(
-                f"No route from parking {number[cell]} to parking {number[destination]}"
-            )
         self.arrived = not self.path
 
     def step(self):
@@ -147,7 +142,7 @@ class Car(CellAgent):
 
     def reroute(self, avoid):
         """Look for a route around the blocked cells; keep the old one if there is none."""
-        new_path = self.model.route(self.cell, self.destination, avoid=avoid)
+        new_path = self.model.route_a_star(self.cell, self.destination, avoid=avoid)
         if new_path:
             self.path = new_path
         self.waiting = 0
