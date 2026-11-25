@@ -1,5 +1,6 @@
 import heapq
 from collections import deque
+import random
 
 from mesa.discrete_space import OrthogonalMooreGrid
 from agents import Ambulance, Car, Pedestrian
@@ -107,10 +108,10 @@ CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk step
 class CityModel(mesa.Model):
     """City grid with roads, sidewalks, parkings and traffic lights;
     cars, pedestrians and ambulances."""
-
-    def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
+    # def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
+    def __init__(self, trips : int = 100, pedestrians="3-20, 21-9, 30-16",
                  ambulances="27", emergency_chance=0.02, assist_time=5,
-                 communication=True, light_period=10, rng=None):
+                 communication=True, light_period=10, rng=None, debug_mode : bool = False):
         """
         trips / pedestrians: (origin, destination) parking pairs, as a list or as
             text like "1-25, 14-33". One agent per pair.
@@ -183,8 +184,12 @@ class CityModel(mesa.Model):
         self.update_light_layers()
 
         # One agent per (origin parking, destination parking) pair
-        for origin, destination in self.parse_trips(trips):
-            Car(self, self.parkings[origin], self.parkings[destination])
+        for origin, destination in self.generate_trips(trips):
+            try:
+                Car(self, self.parkings[origin], self.parkings[destination])
+            except ValueError as e:
+                if debug_mode:
+                    print(e)
         for origin, destination in self.parse_trips(pedestrians):
             Pedestrian(self, self.parkings[origin], self.parkings[destination])
         if isinstance(ambulances, str):
@@ -193,6 +198,11 @@ class CityModel(mesa.Model):
         for base in ambulances:
             Ambulance(self, self.parkings[base], assist_time)
 
+    @staticmethod
+    def generate_trips(n: int) -> list[tuple[int, int]]:
+        ids = list(PARKINGS)                      # the keys: 1..39
+        return [tuple(random.sample(ids, 2)) for _ in range(n)]
+    
     @staticmethod
     def parse_trips(trips):
         """Accept [(1, 25), ...] or text like "1-25, 14-33"."""

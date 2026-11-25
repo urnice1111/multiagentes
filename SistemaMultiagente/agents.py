@@ -6,7 +6,16 @@ ONE_LANE_TWO_WAY = ("<>", "^v")
 class Car(CellAgent):
     """Drives from its parking to its destination parking, following the model's route."""
 
+    
+
     def __init__(self, model, cell, destination, patience=3):
+        path = model.route(cell,destination)
+        if path is None:
+            number = {c: n for n, c in model.parkings.items()}
+            raise ValueError(
+                f"No route from parking {number[cell]} to parking {number[destination]}"
+            )
+        
         super().__init__(model)
         self.cell = cell
         self.destination = destination
@@ -15,7 +24,7 @@ class Car(CellAgent):
         self.moves = 0
         self.pulled_over = 0          # steps left waiting aside after yielding to an ambulance
 
-        self.path = model.route(cell, destination)
+        self.path = path
         if self.path is None:
             number = {c: n for n, c in model.parkings.items()}
             raise ValueError(
