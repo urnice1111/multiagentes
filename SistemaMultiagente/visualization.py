@@ -1,5 +1,6 @@
 from model import CityModel
-from agents import Ambulance, Car
+from agents import Ambulance, Car, Motorcycle
+from combi_agent import Combi
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
 
@@ -7,16 +8,29 @@ from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyl
 def agent_portrayal(agent):
     # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
     # Ambulances: white crosses with a red edge. Pedestrians in an emergency: red squares.
+    # Combis: big green squares, white edge while stopped.
+    # Motorcycles: small purple diamonds, cyan while riding between lanes.
     if isinstance(agent, Ambulance):
         edge = "red" if agent.state in ("dispatched", "assisting") else "black"
         return AgentPortrayalStyle(color="white", marker="P", size=70, edgecolors=edge,
                                    linewidths=1.5, zorder=4)
+    if isinstance(agent, Combi):
+        edge = "white" if agent.stop_timer > 0 else "black"
+        return AgentPortrayalStyle(color="mediumseagreen", marker="s", size=60, edgecolors=edge,
+                                   linewidths=1.5, zorder=4)
+    if isinstance(agent, Motorcycle):  # before Car: it is a subclass
+        color = "tab:gray" if agent.arrived else "cyan" if agent.splitting else "purple"
+        return AgentPortrayalStyle(color=color, marker="D", size=10, edgecolors="black",
+                                   linewidths=0.5, zorder=3)
     if isinstance(agent, Car):
         color = "tab:gray" if agent.arrived else "tab:orange"
         return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
     if agent.state in ("emergency", "being_assisted"):
         return AgentPortrayalStyle(color="red", marker="s", size=30, edgecolors="black",
                                    linewidths=1, zorder=3)
+    if agent.state == "waiting_combi":
+        return AgentPortrayalStyle(color="cyan", marker="s", size=20, edgecolors="black",
+                                    linewidths=0.8, zorder=3)
     color = "tab:gray" if agent.arrived else "deeppink"
     return AgentPortrayalStyle(color=color, marker="s", size=12, edgecolors="black",
                                linewidths=0.5, zorder=3)
@@ -27,6 +41,7 @@ LAYER_COLORS = {
     "sidewalk": "lightsteelblue",
     "median": "black",
     "parking": "gold",
+    "bus_stop": "darkviolet",
     "green_light": "limegreen",
     "red_light": "red",
 }
@@ -48,6 +63,11 @@ model_params = {
         "step": 1,
         "label": "Car agents",
     },
+    "motorcycles": {
+        "type": "InputText",
+        "value": "1-32, 15-4",
+        "label": "Motorcycle trips (origin-destination parkings)",
+    },
     "pedestrians": {
         "type": "InputText",
         "value": "3-20, 21-9, 30-16",
@@ -57,6 +77,14 @@ model_params = {
         "type": "InputText",
         "value": "27",
         "label": "Ambulance base parkings",
+    },
+    "combis":{
+        "type": "SliderInt",
+        "value": 2,
+        "label": "Combis",
+        "min": 0,
+        "max": 4,
+        "step": 1,
     },
     "emergency_chance": {
         "type": "SliderFloat",
