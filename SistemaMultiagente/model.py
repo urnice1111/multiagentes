@@ -3,11 +3,10 @@ from collections import deque
 import random
 
 from mesa.discrete_space import OrthogonalMooreGrid
-from agents import Ambulance, Car, Pedestrian
+from agents import Ambulance, Car, Motorcycle, Pedestrian
 from combi_agent import Combi, CombiPassenger
 import mesa
 
-import heapq
 import math
 from itertools import count
 
@@ -120,14 +119,17 @@ CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk step
 
 class CityModel(mesa.Model):
     """City grid with roads, sidewalks, parkings and traffic lights;
-    cars, pedestrians and ambulances."""
+    cars, motorcycles, pedestrians, combis and ambulances."""
     # def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
     def __init__(self, trips : int = 100, pedestrians="3-20, 21-9, 30-16",
                  ambulances="27", combis=2, emergency_chance=0.02, assist_time=5,
-                 communication=True, light_period=10, rng=None, debug_mode : bool = False):
+                 communication=True, light_period=10, rng=None, debug_mode : bool = False,
+                 motorcycles="1-32, 15-4"):
         """
         trips / pedestrians: (origin, destination) parking pairs, as a list or as
         text like "1-25, 14-33". One agent per pair.
+        motorcycles: (origin, destination) parking pairs for the motorcycles, e.g.
+        "1-32, 15-4". On roads with parallel lanes they can ride between the lanes.
         ambulances: base parking of each ambulance, e.g. "27, 11".
         combis: number of combis running the bus-stop loop (max one per stop).
         emergency_chance: chance per step that a walking pedestrian has an emergency.
@@ -208,6 +210,8 @@ class CityModel(mesa.Model):
             except ValueError as e:
                 if debug_mode:
                     print(e)
+        for origin, destination in self.parse_trips(motorcycles):
+            Motorcycle(self, self.parkings[origin], self.parkings[destination])
 
             # Combis: each one runs the bus-stop loop, starting at a different stop
         loop = list(BUS_STOPS)                     # [1, 2, 3, 4]
@@ -275,6 +279,29 @@ class CityModel(mesa.Model):
         d = next(k for k, v in MOVES.items() if v == (dx, dy))
         against = lambda dirs: OPPOSITE[d] in dirs and d not in dirs
         return (d in here or d in there) and not against(here) and not against(there)
+
+    def has_parallel_lane(self, cell):
+        """Is there a lane going the same way right beside this one-way cell?"""
+        here = self.roads.get(cell.coordinate, "")
+        if len(here) != 1 or cell.coordinate in self.intersections:
+            return False
+        dx, dy = MOVES[here]
+        sides = (cell.connections.get(offset) for offset in ((dy, dx), (-dy, -dx)))
+        return any(n is not None and self.roads.get(n.coordinate) == here
+                   and n.coordinate not in self.intersections for n in sides)
+
+    def fits(self, cell, agents):
+        """Can these agents be on this road cell at the same time?
+
+        One vehicle always fits. Two fit only if they are a car and a motorcycle on a
+        road with parallel lanes: the motorcycle rides between the lanes.
+        """
+        if len(agents) <= 1:
+            return True
+        if len(agents) > 2 or not all(isinstance(agent, Car) for agent in agents):
+            return False
+        motorcycles = sum(isinstance(agent, Motorcycle) for agent in agents)
+        return motorcycles == 1 and self.has_parallel_lane(cell)
 
     def route(self, start, goal, avoid=()):
         """Shortest list of cells from start to goal (start not included), or None.

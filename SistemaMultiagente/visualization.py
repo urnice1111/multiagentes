@@ -1,5 +1,5 @@
 from model import CityModel
-from agents import Ambulance, Car
+from agents import Ambulance, Car, Motorcycle
 from combi_agent import Combi
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
@@ -8,6 +8,8 @@ from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyl
 def agent_portrayal(agent):
     # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
     # Ambulances: white crosses with a red edge. Pedestrians in an emergency: red squares.
+    # Combis: big green squares, white edge while stopped.
+    # Motorcycles: small purple diamonds, cyan while riding between lanes.
     if isinstance(agent, Ambulance):
         edge = "red" if agent.state in ("dispatched", "assisting") else "black"
         return AgentPortrayalStyle(color="white", marker="P", size=70, edgecolors=edge,
@@ -16,6 +18,10 @@ def agent_portrayal(agent):
         edge = "white" if agent.stop_timer > 0 else "black"
         return AgentPortrayalStyle(color="mediumseagreen", marker="s", size=60, edgecolors=edge,
                                    linewidths=1.5, zorder=4)
+    if isinstance(agent, Motorcycle):  # before Car: it is a subclass
+        color = "tab:gray" if agent.arrived else "cyan" if agent.splitting else "purple"
+        return AgentPortrayalStyle(color=color, marker="D", size=10, edgecolors="black",
+                                   linewidths=0.5, zorder=3)
     if isinstance(agent, Car):
         color = "tab:gray" if agent.arrived else "tab:orange"
         return AgentPortrayalStyle(color=color, size=25, edgecolors="black", linewidths=0.5, zorder=2)
@@ -56,6 +62,11 @@ model_params = {
         "max": 1000,
         "step": 1,
         "label": "Car agents",
+    },
+    "motorcycles": {
+        "type": "InputText",
+        "value": "1-32, 15-4",
+        "label": "Motorcycle trips (origin-destination parkings)",
     },
     "pedestrians": {
         "type": "InputText",
