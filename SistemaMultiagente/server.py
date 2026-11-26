@@ -13,7 +13,7 @@ def frame(m : CityModel) -> dict:
         "step": m.steps,
         "cars": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type[Car]],
         "pedestrians": [xy(a) | {"state": a.state, "arrived": a.arrived}
-                        for a in m.agents.select[Pedestrian]],
+                        for a in m.agents.select(agent_type=Pedestrian)],
         "ambulances": [xy(a) | {"state": a.state} for a in m.agents_by_type[Ambulance]],
         "combis": [xy(a) | {"passengers": len(a.riders), "stopped": a.stop_timer > 0}
             for a in m.combis],
