@@ -10,10 +10,13 @@ public class CamaraSeguimiento : MonoBehaviour
     public Key teclaAuto = Key.C;
     public Key teclaPeaton = Key.P;
     public Key teclaAmbulancia = Key.A;
+    public Key teclaMoto = Key.M;
+    public Key teclaCombi = Key.B;
     public Key teclaVistaGeneral = Key.V;
 
     [Header("Cámara")]
     public Vector3 offsetAuto = new Vector3(0f, 0.9f, -1.6f);
+    public Vector3 offsetMoto = new Vector3(0f, 0.6f, -1.1f);
     public Vector3 offsetPeaton = new Vector3(0f, 0.55f, -0.9f);
     public float suavizado = 5f;
 
@@ -111,6 +114,8 @@ public class CamaraSeguimiento : MonoBehaviour
             if (kb[teclaAuto].wasPressedThisFrame) Siguiente("car");
             if (kb[teclaPeaton].wasPressedThisFrame) Siguiente("ped");
             if (kb[teclaAmbulancia].wasPressedThisFrame) Siguiente("amb");
+            if (kb[teclaMoto].wasPressedThisFrame) Siguiente("moto");
+            if (kb[teclaCombi].wasPressedThisFrame) Siguiente("combi");
             if (kb[teclaVistaGeneral].wasPressedThisFrame) { tipo = null; objetivo = null; }
             if (kb.digit0Key.wasPressedThisFrame) { tipo = null; objetivo = null; giro = giro0; inclinacion = inclinacion0; distancia = distancia0; }
         }
@@ -144,7 +149,7 @@ public class CamaraSeguimiento : MonoBehaviour
         }
 
         Transform tr = objetivo.transform;
-        Vector3 offset = tipo == "ped" ? offsetPeaton : offsetAuto;
+        Vector3 offset = tipo == "ped" ? offsetPeaton : tipo == "moto" ? offsetMoto : offsetAuto;
         Vector3 deseada = tr.position + tr.rotation * offset;
         Vector3 mira = tr.position + Vector3.up * offset.y * 0.4f;
         transform.position = Vector3.Lerp(transform.position, deseada, k);
@@ -159,11 +164,16 @@ public class CamaraSeguimiento : MonoBehaviour
             estilo.normal.textColor = Color.white;
         }
         string sigue = objetivo == null ? "Vista general" :
-            (tipo == "car" ? "Auto " : tipo == "ped" ? "Peatón " : "Ambulancia ") + objetivo.name;
+            (tipo == "car" ? "Auto " : tipo == "ped" ? "Peatón " : tipo == "moto" ? "Moto " : tipo == "combi" ? "Combi " : "Ambulancia ") + objetivo.name;
         string paso = simulacion != null ? $"   Paso {simulacion.CurrentStep}" : "";
+<<<<<<< Updated upstream
         GUI.Box(new Rect(10, 10, 560, 100),
             $"{sigue}{paso}\n{teclaAuto}: siguiente auto   {teclaPeaton}: peatón   {teclaAmbulancia}: ambulancia   {teclaVistaGeneral}: general" +
             "\nFlechas / Q E / clic derecho: girar   + - / rueda: acercar" +
             "\n1 sur  2 este  3 norte  4 oeste  5 arriba  6 a ras de calle  0 inicial", estilo);
+=======
+        GUI.Box(new Rect(10, 10, 600, 58),
+            $"{sigue}{paso}\n{teclaAuto}: siguiente auto   {teclaPeaton}: peatón   {teclaAmbulancia}: ambulancia   {teclaMoto}: moto   {teclaCombi}: combi   {teclaVistaGeneral}: general", estilo);
+>>>>>>> Stashed changes
     }
 }

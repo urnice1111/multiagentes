@@ -1,4 +1,4 @@
-from model import CityModel
+from model import CityModel, DIVIDERS
 from agents import Ambulance, Car, Motorcycle
 from combi_agent import Combi
 from mesa.visualization import SolaraViz, SpaceRenderer
@@ -118,6 +118,9 @@ def post_process(ax):
     ax.figure.set_dpi(100)
     ax.set_xticks([])
     ax.set_yticks([])
+    for (col, row1), (_, row2) in DIVIDERS:
+        x, y = col - 1, model.height - (row1 + row2) / 2
+        ax.plot([x - 0.5, x + 0.5], [y, y], color="limegreen", lw=3, zorder=5)
 
 
 renderer = SpaceRenderer(model=model, backend="matplotlib")

@@ -1,6 +1,6 @@
 from flask import Flask, jsonify, request
 from model import CityModel
-from agents import Car, Pedestrian, Ambulance
+from agents import Car, Pedestrian, Ambulance, Motorcycle
 
 app = Flask(__name__)
 model = CityModel()
@@ -15,6 +15,7 @@ def frame(m : CityModel) -> dict:
         "pedestrians": [xy(a) | {"state": a.state, "arrived": a.arrived}
                         for a in m.agents.select(agent_type=Pedestrian)],
         "ambulances": [xy(a) | {"state": a.state} for a in m.agents_by_type[Ambulance]],
+        "motorcycles": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type[Motorcycle]],
         "combis": [xy(a) | {"passengers": len(a.riders), "stopped": a.stop_timer > 0}
             for a in m.combis],
         "lights": [{"x": x, "y": y, "green": g} for (x, y), g in m.lights.items()],

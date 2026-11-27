@@ -7,7 +7,7 @@ using UnityEngine.Networking;
 public class SimulationClient : MonoBehaviour
 {
     [Header("Servidor")]
-    public string serverUrl = "http://127.0.0.1:5001";
+    public string serverUrl = "http://127.0.0.1:5002";
     public int stepsPerRequest = 10;
 
     [Header("Reproducción")]
@@ -20,12 +20,17 @@ public class SimulationClient : MonoBehaviour
     public GameObject[] carTemplates;
     public GameObject[] pedestrianTemplates;
     public GameObject ambulanceTemplate;
+    public GameObject motoTemplate;
+    public GameObject combiTemplate;
+    public Vector3 rotacionMoto = Vector3.zero;
     public Transform agentsParent;
     public float fadeSeconds = 0.4f;
     public bool normalizarTamanos = true;
     public float alturaPeaton = 0.34f;
     public float largoAuto = 0.85f;
     public float largoAmbulancia = 0.95f;
+    public float largoMoto = 0.5f;
+    public float largoCombi = 1.1f;
     [Range(0f, 45f)] public float anguloCambioCarril = 20f;
 
     [Header("Semáforos")]
@@ -47,7 +52,7 @@ public class SimulationClient : MonoBehaviour
 
     [Serializable] public class AgentData { public int id; public int x; public int y; public bool arrived; public string state; }
     [Serializable] public class LightData { public int x; public int y; public bool green; }
-    [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public LightData[] lights; }
+    [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; }
     [Serializable] public class StepsResponse { public bool running; public Frame[] frames; }
 
     class View
@@ -60,6 +65,9 @@ public class SimulationClient : MonoBehaviour
     readonly Queue<Frame> pending = new Queue<Frame>();
     readonly Dictionary<string, View> views = new Dictionary<string, View>();
     readonly HashSet<string> finished = new HashSet<string>();
+    readonly Dictionary<string, Vector2Int> siguiente = new Dictionary<string, Vector2Int>();
+    readonly HashSet<Vector2Int> celdasVehiculos = new HashSet<Vector2Int>();
+    public float separacionMoto = 0.28f;
     readonly Dictionary<Vector2Int, int> cellToLight = new Dictionary<Vector2Int, int>();
     Renderer[][] lightRenderers;
     readonly List<Renderer>[] indicators = new List<Renderer>[LightGroups.Length];
@@ -76,6 +84,12 @@ public class SimulationClient : MonoBehaviour
     void Start()
     {
         if (agentsParent == null) agentsParent = transform;
+        if (motoTemplate != null && motoTemplate.scene.IsValid()) motoTemplate.SetActive(false);
+        if (combiTemplate == null && ambulanceTemplate != null && ambulanceTemplate.transform.parent != null)
+        {
+            var c = ambulanceTemplate.transform.parent.Find("Combi");
+            if (c != null) combiTemplate = c.gameObject;
+        }
         block = new MaterialPropertyBlock();
 
         for (int g = 0; g < LightGroups.Length; g++)
@@ -243,14 +257,32 @@ public class SimulationClient : MonoBehaviour
     void Apply(Frame f)
     {
         CurrentStep = f.step;
+        siguiente.Clear();
+        if (pending.Count > 0)
+        {
+            var n = pending.Peek();
+            Guardar("car", n.cars); Guardar("amb", n.ambulances); Guardar("moto", n.motorcycles); Guardar("combi", n.combis);
+        }
+        celdasVehiculos.Clear();
+        foreach (var arr in new[] { f.cars, f.ambulances, f.combis })
+            if (arr != null) foreach (var a in arr) celdasVehiculos.Add(new Vector2Int(a.x, a.y));
+
         Sync("car", f.cars, carTemplates, carHeight);
         Sync("amb", f.ambulances, ambulanceTemplate ? new[] { ambulanceTemplate } : null, carHeight);
+        Sync("moto", f.motorcycles, motoTemplate ? new[] { motoTemplate } : null, carHeight);
+        Sync("combi", f.combis, combiTemplate ? new[] { combiTemplate } : null, carHeight);
         Sync("ped", f.pedestrians, pedestrianTemplates, sidewalkHeight);
 
         if (f.lights != null)
             foreach (var l in f.lights)
                 if (cellToLight.TryGetValue(new Vector2Int(l.x, l.y), out int g))
                     SetLight(g, l.green);
+    }
+
+    void Guardar(string kind, AgentData[] agents)
+    {
+        if (agents == null) return;
+        foreach (var a in agents) siguiente[kind + a.id] = new Vector2Int(a.x, a.y);
     }
 
     void SetLight(int g, bool green)
@@ -282,7 +314,7 @@ public class SimulationClient : MonoBehaviour
         {
             string key = kind + a.id;
             if (finished.Contains(key)) continue;
-            bool done = (kind == "car" && a.arrived) || (kind == "ped" && (a.state == "arrived" || a.state == "attended"));
+            bool done = ((kind == "car" || kind == "moto") && a.arrived) || (kind == "ped" && (a.state == "arrived" || a.state == "attended"));
             float y = kind == "ped" && a.state == "crossing" ? carHeight : h;
             Vector3 target = ToWorld(a.x, a.y, y);
             if (!views.TryGetValue(key, out var v))
@@ -290,14 +322,45 @@ public class SimulationClient : MonoBehaviour
                 if (done) { finished.Add(key); continue; }
                 var template = templates[Mathf.Abs(a.id) % templates.Length];
                 if (template == null) continue;
-                var go = Instantiate(template, target, Quaternion.identity, agentsParent);
-                go.name = $"{template.name}_{a.id}";
+                GameObject go;
+                if (kind == "moto" || kind == "combi")
+                {
+                    go = new GameObject($"{(kind == "moto" ? "Moto" : "Combi")}_{a.id}");
+                    go.transform.SetParent(agentsParent, false);
+                    go.transform.position = target;
+                    var modelo = Instantiate(template, go.transform);
+                    modelo.transform.localPosition = Vector3.zero;
+                    modelo.transform.rotation = (kind == "moto" ? Quaternion.Euler(rotacionMoto) : Quaternion.identity) * template.transform.rotation;
+                    modelo.SetActive(true);
+                }
+                else
+                {
+                    go = Instantiate(template, target, Quaternion.identity, agentsParent);
+                    go.name = $"{template.name}_{a.id}";
+                }
                 go.SetActive(true);
                 if (normalizarTamanos) Normalize(go, kind);
+                if (kind == "moto" || kind == "combi") ApoyarEnSuelo(go, target.y);
                 v = new View { go = go, from = target, rotFrom = go.transform.rotation, rotTo = go.transform.rotation };
                 views[key] = v;
             }
-            Plan(v, target);
+            if (kind == "moto" && celdasVehiculos.Contains(new Vector2Int(a.x, a.y)))
+            {
+                Vector3 f = v.go.transform.forward; f.y = 0f;
+                if (f.sqrMagnitude > 1e-4f) target += Vector3.Cross(Vector3.up, f.normalized) * separacionMoto;
+            }
+            bool cambioCarril = false;
+            if (kind != "ped" && siguiente.TryGetValue(key, out var sig))
+            {
+                Vector3 d = target - v.go.transform.position; d.y = 0f;
+                Vector3 dSig = ToWorld(sig.x, sig.y, 0f) - ToWorld(a.x, a.y, 0f);
+                Vector3 fw = v.go.transform.forward; fw.y = 0f;
+                bool perpendicular = d.sqrMagnitude > 0.25f && fw.sqrMagnitude > 1e-4f &&
+                    Mathf.Abs(Vector3.Dot(d.normalized, fw.normalized)) < 0.3f;
+                bool sigueDeLado = dSig.sqrMagnitude > 0.25f && Vector3.Dot(dSig.normalized, d.normalized) > 0.7f;
+                cambioCarril = perpendicular && !sigueDeLado;
+            }
+            Plan(v, target, cambioCarril);
 
             if (done)
             {
@@ -316,8 +379,19 @@ public class SimulationClient : MonoBehaviour
         Bounds b = rs[0].bounds;
         foreach (var r in rs) b.Encapsulate(r.bounds);
         float medida = kind == "ped" ? b.size.y : Mathf.Max(b.size.x, b.size.z);
-        float objetivo = kind == "ped" ? alturaPeaton : kind == "amb" ? largoAmbulancia : largoAuto;
+        float objetivo = kind == "ped" ? alturaPeaton : kind == "amb" ? largoAmbulancia : kind == "moto" ? largoMoto : kind == "combi" ? largoCombi : largoAuto;
         if (medida > 1e-4f) go.transform.localScale *= objetivo / medida;
+    }
+
+    void ApoyarEnSuelo(GameObject go, float suelo)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0 || go.transform.childCount == 0) return;
+        Bounds b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        Transform modelo = go.transform.GetChild(0);
+        Vector3 centro = new Vector3(b.center.x, b.min.y, b.center.z);
+        modelo.position += new Vector3(go.transform.position.x, suelo, go.transform.position.z) - centro;
     }
 
     public List<GameObject> ActiveAgents(string kind)
@@ -341,13 +415,21 @@ public class SimulationClient : MonoBehaviour
         if (go != null) Destroy(go);
     }
 
-    void Plan(View v, Vector3 target)
+    void Plan(View v, Vector3 target, bool cambioCarril = false)
     {
         Transform tr = v.go.transform;
         v.from = tr.position;
         v.rotFrom = tr.rotation;
         Vector3 d = target - v.from;
         Vector3 flat = new Vector3(d.x, 0f, d.z);
+
+        if (cambioCarril)
+        {
+            v.forward = Vector3.zero;
+            v.lateral = d;
+            v.rotTo = v.rotFrom;
+            return;
+        }
 
         if (Mathf.Abs(flat.x) > 0.01f && Mathf.Abs(flat.z) > 0.01f)
         {
@@ -378,7 +460,8 @@ public class SimulationClient : MonoBehaviour
             Quaternion rot = Quaternion.Slerp(v.rotFrom, v.rotTo, turn);
             if (v.lateral.sqrMagnitude > 1e-4f)
             {
-                Vector3 tangent = v.forward + v.lateral * (6f * t * (1f - t) * k);
+                Vector3 avance = v.forward.sqrMagnitude > 1e-4f ? v.forward : v.rotFrom * Vector3.forward * 1.5f;
+                Vector3 tangent = avance + v.lateral * (6f * t * (1f - t) * k);
                 tangent.y = 0f;
                 if (tangent.sqrMagnitude > 1e-4f) rot = Quaternion.LookRotation(tangent);
             }
