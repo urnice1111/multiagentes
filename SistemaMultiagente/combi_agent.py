@@ -125,8 +125,13 @@ class CombiPassenger(Pedestrian):
             if self.waited > self.max_wait:
                 self.give_up_waiting()
             return
-        super().step()
-        if self.arrived and self.board_stop is not None and self.destination is not self.final_destination:
+        if self.path or self.arrived:
+            super().step()
+        else:
+            self.arrived = True     # already where it was walking to (it starts at its stop)
+        # Reached the stop, not the destination yet. Not after an emergency: then it is done.
+        if (self.arrived and self.state != "attended" and self.board_stop is not None
+                and self.destination is not self.final_destination):
             self.arrived = False    # reached the stop, not the destination yet
             self.state = "waiting_combi"
             self.request_ride()
