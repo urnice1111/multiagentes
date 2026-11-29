@@ -114,11 +114,6 @@ BUS_STOPS = {
     3: (33, 40),
     4: (33, 15),
 }
-# Thin medians between opposing lanes: pairs of cells (column, row) pedestrians cannot cross.
-DIVIDERS = (
-    [((c, 20), (c, 21)) for c in range(11, 27)] +
-    [((c, 19), (c, 20)) for c in range(34, 39)]
-)
 
 ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "*": "<>^v"}
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
@@ -183,7 +178,6 @@ class CityModel(mesa.Model):
             if any(n.coordinate in self.roads for n in self.grid[pos].connections.values())
         }
         self.walkable = self.sidewalks | self.medians | {c.coordinate for c in self.parking_cells}
-        self.dividers = {frozenset((self.to_xy(*a), self.to_xy(*b))) for a, b in DIVIDERS}
 
         # Traffic lights: (x, y) -> True if green
         self.lights = {}
@@ -452,8 +446,6 @@ class CityModel(mesa.Model):
                 nxt = cell.connections.get(offset)
                 if nxt is None:
                     continue
-                if frozenset((cell.coordinate, nxt.coordinate)) in self.dividers:
-                    continue  # never walk over a median
                 if self.is_road(nxt):
                     state, step_cost = (nxt, d), CROSSING_COST
                 elif nxt.coordinate in self.walkable:
