@@ -133,7 +133,6 @@ model = CityModel()
 
 
 def post_process(ax):
-    draw_lane_dividers(ax)
     ax.set_aspect("equal")
     ax.figure.set_size_inches(6, 8)
     ax.figure.set_dpi(100)
