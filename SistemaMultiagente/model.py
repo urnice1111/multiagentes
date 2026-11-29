@@ -1,6 +1,5 @@
 import heapq
 from collections import deque
-import random
 
 from mesa.discrete_space import OrthogonalMooreGrid
 from agents import Ambulance, Car, Motorcycle, Pedestrian
@@ -124,16 +123,16 @@ CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk step
 class CityModel(mesa.Model):
     """City grid with roads, sidewalks, parkings and traffic lights;
     cars, motorcycles, pedestrians, combis and ambulances."""
-    # def __init__(self, trips="1-25, 14-33, 39-4", pedestrians="3-20, 21-9, 30-16",
-    def __init__(self, trips : int = 100, pedestrians="3-20, 21-9, 30-16",
+    def __init__(self, trips=100, pedestrians=3,
                  ambulances="27", combis=2, emergency_chance=0.02, assist_time=5,
                  communication=True, light_period=10, rng=None, debug_mode : bool = False,
-                 motorcycles="1-32, 15-4"):
+                 motorcycles=2):
         """
-        trips / pedestrians: (origin, destination) parking pairs, as a list or as
-        text like "1-25, 14-33". One agent per pair.
-        motorcycles: (origin, destination) parking pairs for the motorcycles, e.g.
-        "1-32, 15-4". On roads with parallel lanes they can ride between the lanes.
+        trips (cars) / motorcycles / pedestrians: either a number n, for n agents with
+        random origin and destination parkings (only pairs with a route), or the
+        (origin, destination) parking pairs themselves, as a list or as text like
+        "1-25, 14-33". One agent per pair.
+        Motorcycles can ride between the lanes on roads with parallel lanes.
         ambulances: base parking of each ambulance, e.g. "27, 11".
         combis: number of combis running the bus-stop loop (max one per stop).
         emergency_chance: chance per step that a walking pedestrian has an emergency.
@@ -202,13 +201,14 @@ class CityModel(mesa.Model):
         self.update_light_layers()
 
         # One agent per (origin parking, destination parking) pair
-        for origin, destination in self.generate_trips(trips):
+        self._can_drive, self._can_walk = {}, {}   # (origin, destination) -> route exists
+        for origin, destination in self.make_trips(trips, self.can_drive):
             try:
                 Car(self, self.parkings[origin], self.parkings[destination])
             except ValueError as e:
                 if debug_mode:
                     print(e)
-        for origin, destination in self.parse_trips(motorcycles):
+        for origin, destination in self.make_trips(motorcycles, self.can_drive):
             Motorcycle(self, self.parkings[origin], self.parkings[destination])
 
             # Combis: each one runs the bus-stop loop, starting at a different stop
@@ -218,7 +218,7 @@ class CityModel(mesa.Model):
         self.waiting_at = {n: [] for n in BUS_STOPS}   # stop -> pedestrians waiting there
         self.stop_sidewalks = {n: self.next_to_stop(cell) for n, cell in self.bus_stops.items()}
         
-        for origin, destination in self.parse_trips(pedestrians):
+        for origin, destination in self.make_trips(pedestrians, self.can_walk):
             CombiPassenger(self, self.parkings[origin], self.parkings[destination])
         if isinstance(ambulances, str):
             ambulances = [int(n) for n in ambulances.split(",") if n.strip()]
@@ -226,11 +226,46 @@ class CityModel(mesa.Model):
         for base in ambulances:
             Ambulance(self, self.parkings[base], assist_time)
 
-    @staticmethod
-    def generate_trips(n: int) -> list[tuple[int, int]]:
-        ids = list(PARKINGS)                      # the keys: 1..39
-        return [tuple(random.sample(ids, 2)) for _ in range(n)]
-    
+    def make_trips(self, spec, valid):
+        """Trips from a number n (n random trips) or from explicit pairs (see parse_trips)."""
+        if isinstance(spec, str) and spec.strip().isdigit():
+            spec = int(spec)
+        if isinstance(spec, int):
+            return self.random_trips(spec, valid)
+        return self.parse_trips(spec)
+
+    def random_trips(self, n, valid):
+        """n random (origin, destination) parking pairs, origin != destination, keeping
+        only pairs for which valid(origin, destination) is True. Pairs may repeat."""
+        ids = list(PARKINGS)
+        all_pairs = len(ids) * (len(ids) - 1)
+        checked = set()
+        trips = []
+        while len(trips) < n:
+            origin, destination = self.random.sample(ids, 2)
+            checked.add((origin, destination))
+            if valid(origin, destination):
+                trips.append((origin, destination))
+            elif not trips and len(checked) == all_pairs:
+                raise ValueError("No pair of parkings has a route between them")
+        return trips
+
+    def can_drive(self, origin, destination):
+        """Can a car or motorcycle drive from parking origin to parking destination?"""
+        key = (origin, destination)
+        if key not in self._can_drive:
+            route = self.route_a_star(self.parkings[origin], self.parkings[destination])
+            self._can_drive[key] = route is not None
+        return self._can_drive[key]
+
+    def can_walk(self, origin, destination):
+        """Can a pedestrian walk from parking origin to parking destination?"""
+        key = (origin, destination)
+        if key not in self._can_walk:
+            route = self.walk_route(self.parkings[origin], self.parkings[destination])
+            self._can_walk[key] = route is not None
+        return self._can_walk[key]
+
     @staticmethod
     def parse_trips(trips):
         """Accept [(1, 25), ...] or text like "1-25, 14-33"."""

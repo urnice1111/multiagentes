@@ -84,14 +84,20 @@ model_params = {
         "label": "Car agents",
     },
     "motorcycles": {
-        "type": "InputText",
-        "value": "1-32, 15-4",
-        "label": "Motorcycle trips (origin-destination parkings)",
+        "type": "SliderInt",
+        "value": 2,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "label": "Motorcycle agents",
     },
     "pedestrians": {
-        "type": "InputText",
-        "value": "3-20, 21-9, 30-16",
-        "label": "Pedestrian trips (origin-destination parkings)",
+        "type": "SliderInt",
+        "value": 3,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "label": "Pedestrian agents",
     },
     "ambulances": {
         "type": "InputText",
@@ -129,7 +135,7 @@ model_params = {
     },
 }
 
-model = CityModel()
+model = CityModel(**{name: param["value"] for name, param in model_params.items()})
 
 
 def post_process(ax):
