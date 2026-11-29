@@ -40,9 +40,8 @@ class Car(CellAgent):
         if self.must_stop_at(nxt):
             return
 
-        # Another car ahead, one coming at us on a one-lane street, or no room to
-        # leave the intersection ahead ("don't block the box"): wait, then reroute
-        if self.is_occupied(nxt) or self.oncoming_car() or self.box_blocked():
+        # Another car ahead, one coming at us on a one-lane street: wait, then reroute
+        if self.is_occupied(nxt) or self.oncoming_car():
             self.waiting += 1
             if self.waiting >= self.patience + self.random.randint(0, 2):
                 self.reroute(avoid={nxt})
@@ -54,18 +53,6 @@ class Car(CellAgent):
         self.moves += 1
         if not self.path:
             self.on_arrival()
-
-    def box_blocked(self):
-        """Don't enter an intersection unless the cell where we leave it is free."""
-        inside = self.model.intersections
-        if self.cell.coordinate in inside:
-            return False  # already inside: keep going
-        if self.path[0].coordinate not in inside:
-            return False
-        for cell in self.path:
-            if cell.coordinate not in inside:
-                return self.is_occupied(cell)
-        return False
 
     def must_stop_at(self, cell):
         """Red light: don't drive into it (a car already on a light cell may go on)."""

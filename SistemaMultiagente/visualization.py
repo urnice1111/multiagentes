@@ -1,9 +1,29 @@
-from model import CityModel, DIVIDERS
+from model import CityModel, LANE_DIVIDERS, CITY_MAP
 from agents import Ambulance, Car, Motorcycle
 from combi_agent import Combi
 from mesa.visualization import SolaraViz, SpaceRenderer
 from mesa.visualization.components import AgentPortrayalStyle, PropertyLayerStyle
 
+def draw_lane_dividers(ax):
+    """Draw the thick black lines between opposite lanes, as on the PDF map."""
+    height = len(CITY_MAP)
+    for row, first_col, last_col in LANE_DIVIDERS:
+        y = height - row - 0.5          # the edge between `row` and the row below it
+        ax.hlines(y, first_col - 1.5, last_col - 0.5, colors="black", linewidth=3, zorder=1.5)
+
+
+class CityRenderer(SpaceRenderer):
+    """SpaceRenderer that also draws the lane dividers.
+
+    SolaraViz erases everything drawn on the plot at every step and runs
+    post_process only once, so lines drawn there vanish. It does redraw the
+    property layers every step, so the dividers are drawn right after them.
+    """
+
+    def draw_propertylayer(self, *args, **kwargs):
+        result = super().draw_propertylayer(*args, **kwargs)
+        draw_lane_dividers(self.canvas)
+        return result
 
 def agent_portrayal(agent):
     # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
@@ -118,12 +138,8 @@ def post_process(ax):
     ax.figure.set_dpi(100)
     ax.set_xticks([])
     ax.set_yticks([])
-    for (col, row1), (_, row2) in DIVIDERS:
-        x, y = col - 1, model.height - (row1 + row2) / 2
-        ax.plot([x - 0.5, x + 0.5], [y, y], color="limegreen", lw=3, zorder=5)
-
-
-renderer = SpaceRenderer(model=model, backend="matplotlib")
+    
+renderer = CityRenderer(model=model, backend="matplotlib")
 renderer.draw_structure(lw=1, ls="solid", color="black", alpha=0.1)
 renderer.draw_propertylayer(propertylayer_portrayal)
 renderer.draw_agents(agent_portrayal)

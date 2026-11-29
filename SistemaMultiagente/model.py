@@ -14,7 +14,6 @@ from itertools import count
 #   #  building        M  median (camellón)     P  parking
 #   ^ v < >  one-way road
 #   - |      two-way road, one cell wide (horizontal / vertical)
-#   +        intersection: takes the directions of the streets that cross it
 #   *        any direction (in front of parkings 25, 35, 39, to reach the other lane)
 CITY_MAP = """
 ####vvMM^^################vvvM^^^P####
@@ -24,21 +23,21 @@ CITY_MAP = """
 ####vv--^^################vvvM^^^#####
 ###PvvMM^^#########-------vvvM^^^#####
 ####vvMM^^#########|######vvvM^^^#####
-#P##++<<++-----####|P#####vvvM^^^#####
-<<<<++>>++####|####|######vvvM^^^P####
+#P##vv<<^^-----####|P#####vvvM^^^#####
+<<<<vv<<^^####|####|######vvvM^^^P####
 <<<<vvMM^^P###|####|######vvvM^^^#####
 MMMMvvMM^^####|P###|######vvvM^^^#####
-MMMM++<<++----------------vvvM^^^<<<<<
->>>>++>>++####|####|##P###vvvM^^^>>>*>
+MMMMvv>>^^----------------vvvM^^^<<<<<
+>>>>vv>>^^####|####|##P###vvvM^^^>>>*>
 >>>>vvMM^^####|####|######vvvM^^^###P#
 ####vvMM^^####|####|######vvv<^^^#####
 ####vvMM^^####|####|######vvv>^^^#####
-###Pvv--^^####|####|#####PvvvM^^^#####
+###Pvv>>^^####|####|#####PvvvM^^^#####
 ####vvMM^^#P##|#P##|#P####vvvM^^^<<<<<
-#P##vvMM++<<<<+<<<<+<<<<<<vvvM^^^<<<<<
-----vvMM++<<<<+<<<<+<<<<<<vvvM^^^>>>>>
-####vvMM++>>>>+>>>>+>>>>>>vvvM^^^>>>>>
-####vv--++>>>>+>>>>+>>>>>>vvvM^^^###P#
+#P##vvMM^^<<<<<<<<<<<<<<<<vvvM^^^<<<<<
+----vvMM^^<<<<<<<<<<<<<<<<vvvM^^^>>>>>
+####vvMM^^>>>>>>>>>>>>>>>>vvvM^^^>>>>>
+####vv<<^^>>>>>>>>>>>>>>>>vvvM^^^###P#
 ####vvMM^^#P##|##P#|####P#vvvM^^^P####
 ####vvMM^^####|####|######vvvM^^^#####
 ####vvMM^^####|####|#####PvvvM^^^#####
@@ -61,17 +60,22 @@ MMMM++<<++----------------vvvM^^^<<<<<
 #####vvM^^####|####|######vvvM^^^#####
 #####vvM^^####|####|######vvvM^^^#####
 #####vvM^^####|####|######vvvM^^^#####
-#####vvM^^<<<<+<<<<+<<<<<<+++<+++<<<<<
-#####vvM^^>>>>+>>>>+>>>>>>+++>+++>>>*>
+#####vvM^^----------------vvv>^^^<<<<<
+#####vvM^^----------------vvv>^^^>>>*>
 #####vvM^^#######P########vvv<^^^###P#
-#####vvM^^################vvv>^^^#####
-#####vvM^^P########+<<<<<<vvvM^^^#####
-####PvvM^^#########+>*>>>>vvvM^^^#####
+#####vvM^^################vvv<^^^#####
+#####vvM^^P########|------vvvM^^^#####
+####PvvM^^#########|------vvvM^^^#####
 #####vvM^^#########|#P####vvvM^^^#####
 #####vvM^^#########|#####PvvvM^^^#####
 #####vvM^^----------######vvvM^^^#####
 #####vvM^^################vvvM^^^#####
 """.strip().splitlines()
+
+LANE_DIVIDERS = [
+    (20, 11, 26),   # centre street, between rows 20 and 21
+    (19, 34, 38),   # east street, between rows 19 and 20
+]
 
 # Parking number -> (column, row), using the numbers on the PDF map.
 PARKINGS = {
@@ -116,7 +120,7 @@ DIVIDERS = (
     [((c, 19), (c, 20)) for c in range(34, 39)]
 )
 
-ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "+": "+", "*": "<>^v"}
+ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "*": "<>^v"}
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
 CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
@@ -167,12 +171,6 @@ class CityModel(mesa.Model):
                     self.buildings.add(pos)
                 elif char == "M":
                     self.medians.add(pos)
-
-        # Intersections: the directions of the streets that cross them
-        self.intersections = {pos for pos, dirs in self.roads.items() if dirs in ("+", "<>^v")}
-        crossing = {pos: self.crossing_directions(pos)
-                    for pos, dirs in self.roads.items() if dirs == "+"}
-        self.roads.update(crossing)
 
         self.parkings = {n: self.grid[self.to_xy(c, r)] for n, (c, r) in PARKINGS.items()}
         self.bus_stops = {n: self.grid[self.to_xy(c, r)] for n, (c, r) in BUS_STOPS.items()}
@@ -289,12 +287,11 @@ class CityModel(mesa.Model):
     def has_parallel_lane(self, cell):
         """Is there a lane going the same way right beside this one-way cell?"""
         here = self.roads.get(cell.coordinate, "")
-        if len(here) != 1 or cell.coordinate in self.intersections:
+        if len(here) != 1:
             return False
         dx, dy = MOVES[here]
         sides = (cell.connections.get(offset) for offset in ((dy, dx), (-dy, -dx)))
-        return any(n is not None and self.roads.get(n.coordinate) == here
-                   and n.coordinate not in self.intersections for n in sides)
+        return any(n is not None and self.roads.get(n.coordinate) == here for n in sides)
 
     def fits(self, cell, agents):
         """Can these agents be on this road cell at the same time?
@@ -423,17 +420,6 @@ class CityModel(mesa.Model):
     def response_times(self):
         """Steps from each emergency call to the ambulance's arrival (answered emergencies)."""
         return [e["arrived"] - e["requested"] for e in self.emergencies if e["arrived"] is not None]
-
-    def crossing_directions(self, pos):
-        """Directions of an intersection: along each axis, those of the nearest street cell."""
-        dirs = set()
-        for axis in ("<>", "^v"):
-            for d in axis:
-                (x, y), (dx, dy) = pos, MOVES[d]
-                while self.roads.get((x, y)) == "+" or (x, y) == pos:
-                    x, y = x + dx, y + dy
-                dirs |= set(self.roads.get((x, y), "")) & set(axis)
-        return "".join(sorted(dirs))
 
     def is_road(self, cell):
         return cell.coordinate in self.roads
