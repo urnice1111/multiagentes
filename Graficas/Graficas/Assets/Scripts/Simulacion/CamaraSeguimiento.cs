@@ -166,14 +166,9 @@ public class CamaraSeguimiento : MonoBehaviour
         string sigue = objetivo == null ? "Vista general" :
             (tipo == "car" ? "Auto " : tipo == "ped" ? "Peatón " : tipo == "moto" ? "Moto " : tipo == "combi" ? "Combi " : "Ambulancia ") + objetivo.name;
         string paso = simulacion != null ? $"   Paso {simulacion.CurrentStep}" : "";
-<<<<<<< Updated upstream
-        GUI.Box(new Rect(10, 10, 560, 100),
-            $"{sigue}{paso}\n{teclaAuto}: siguiente auto   {teclaPeaton}: peatón   {teclaAmbulancia}: ambulancia   {teclaVistaGeneral}: general" +
+        GUI.Box(new Rect(10, 10, 640, 100),
+            $"{sigue}{paso}\n{teclaAuto}: siguiente auto   {teclaPeaton}: peatón   {teclaAmbulancia}: ambulancia   {teclaMoto}: moto   {teclaCombi}: combi   {teclaVistaGeneral}: general" +
             "\nFlechas / Q E / clic derecho: girar   + - / rueda: acercar" +
             "\n1 sur  2 este  3 norte  4 oeste  5 arriba  6 a ras de calle  0 inicial", estilo);
-=======
-        GUI.Box(new Rect(10, 10, 600, 58),
-            $"{sigue}{paso}\n{teclaAuto}: siguiente auto   {teclaPeaton}: peatón   {teclaAmbulancia}: ambulancia   {teclaMoto}: moto   {teclaCombi}: combi   {teclaVistaGeneral}: general", estilo);
->>>>>>> Stashed changes
     }
 }
