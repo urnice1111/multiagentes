@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
+using System.Linq;
 
 public class SimulationClient : MonoBehaviour
 {
@@ -31,7 +32,16 @@ public class SimulationClient : MonoBehaviour
     public float largoAmbulancia = 0.95f;
     public float largoMoto = 0.5f;
     public float largoCombi = 1.1f;
+    public float largoSedan = 0.92f;
+    public float largoDeportivo = 0.95f;
+    public bool lucesDeNoche = true;
+    public Color colorFaros = new Color(1f, 0.92f, 0.75f);
+    public Color colorCalaveras = new Color(1f, 0.08f, 0.05f);
+    public float intensidadFaros = 6f;
+    public float intensidadCalaveras = 3f;
     [Range(0f, 45f)] public float anguloCambioCarril = 20f;
+    [Range(0f, 45f)] public float anguloAnticipacionGiro = 22f;
+    [Range(0f, 45f)] public float anguloRuedas = 30f;
 
     [Header("Semáforos")]
     public Transform[] semaforos;
@@ -60,6 +70,7 @@ public class SimulationClient : MonoBehaviour
         public GameObject go;
         public Vector3 from, forward, lateral;
         public Quaternion rotFrom, rotTo;
+        public WheelSpinner ruedas;
     }
 
     readonly Queue<Frame> pending = new Queue<Frame>();
@@ -91,6 +102,8 @@ public class SimulationClient : MonoBehaviour
             if (c != null) combiTemplate = c.gameObject;
         }
         block = new MaterialPropertyBlock();
+        modoNoche = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include)
+            .FirstOrDefault(m => m.GetType().Name == "ModoNocheNestor");
 
         for (int g = 0; g < LightGroups.Length; g++)
             for (int i = 0; i < LightGroups[g].Length; i += 2)
@@ -339,9 +352,12 @@ public class SimulationClient : MonoBehaviour
                     go.name = $"{template.name}_{a.id}";
                 }
                 go.SetActive(true);
-                if (normalizarTamanos) Normalize(go, kind);
+                if (normalizarTamanos) Normalize(go, kind, template.name);
                 if (kind == "moto" || kind == "combi") ApoyarEnSuelo(go, target.y);
+                if (kind != "ped") PrepararVehiculo(go, kind);
                 v = new View { go = go, from = target, rotFrom = go.transform.rotation, rotTo = go.transform.rotation };
+                v.ruedas = go.GetComponentInChildren<WheelSpinner>();
+                if (v.ruedas != null) v.ruedas.referencia = go.transform;
                 views[key] = v;
             }
             if (kind == "moto" && celdasVehiculos.Contains(new Vector2Int(a.x, a.y)))
@@ -361,6 +377,7 @@ public class SimulationClient : MonoBehaviour
                 cambioCarril = perpendicular && !sigueDeLado;
             }
             Plan(v, target, cambioCarril);
+            if (kind != "ped") Girar(v, key, a, target);
 
             if (done)
             {
@@ -372,15 +389,136 @@ public class SimulationClient : MonoBehaviour
         }
     }
 
-    void Normalize(GameObject go, string kind)
+    void Girar(View v, string key, AgentData a, Vector3 target)
+    {
+        float giro = 0f;
+        Vector3 rumbo = v.rotTo * Vector3.forward; rumbo.y = 0f;
+        if (siguiente.TryGetValue(key, out var sig) && rumbo.sqrMagnitude > 1e-4f)
+        {
+            Vector3 dSig = ToWorld(sig.x, sig.y, 0f) - ToWorld(a.x, a.y, 0f); dSig.y = 0f;
+            bool diagonal = Mathf.Abs(dSig.x) > 0.1f && Mathf.Abs(dSig.z) > 0.1f;
+            if (dSig.sqrMagnitude > 0.25f && !diagonal)
+            {
+                rumbo.Normalize(); dSig.Normalize();
+                float dot = Vector3.Dot(rumbo, dSig);
+                if (dot < -0.7f) giro = -1f;
+                else if (dot < 0.3f) giro = Mathf.Sign(Vector3.Cross(rumbo, dSig).y);
+            }
+        }
+
+        Vector3 movimiento = target - v.from; movimiento.y = 0f;
+        bool quieto = movimiento.sqrMagnitude < 0.01f;
+        if (quieto && giro != 0f)
+        {
+            Vector3 f = v.rotFrom * Vector3.forward; f.y = 0f;
+            Vector3 eje = Mathf.Abs(f.x) > Mathf.Abs(f.z) ? new Vector3(Mathf.Sign(f.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(f.z));
+            v.rotTo = Quaternion.LookRotation(eje) * Quaternion.Euler(0f, giro * anguloAnticipacionGiro, 0f);
+        }
+
+        if (v.ruedas == null) return;
+        float vuelta = Vector3.SignedAngle(v.rotFrom * Vector3.forward, v.rotTo * Vector3.forward, Vector3.up);
+        if (Mathf.Abs(vuelta) > 30f && !quieto) v.ruedas.steer = Mathf.Sign(vuelta) * anguloRuedas;
+        else v.ruedas.steer = giro * anguloRuedas;
+    }
+
+    void Normalize(GameObject go, string kind, string modelo = "")
     {
         var rs = go.GetComponentsInChildren<Renderer>();
         if (rs.Length == 0) return;
         Bounds b = rs[0].bounds;
         foreach (var r in rs) b.Encapsulate(r.bounds);
         float medida = kind == "ped" ? b.size.y : Mathf.Max(b.size.x, b.size.z);
-        float objetivo = kind == "ped" ? alturaPeaton : kind == "amb" ? largoAmbulancia : kind == "moto" ? largoMoto : kind == "combi" ? largoCombi : largoAuto;
+        float objetivo = kind == "ped" ? alturaPeaton : kind == "amb" ? largoAmbulancia : kind == "moto" ? largoMoto : kind == "combi" ? largoCombi : LargoAuto(modelo);
         if (medida > 1e-4f) go.transform.localScale *= objetivo / medida;
+    }
+
+    float LargoAuto(string modelo)
+    {
+        string n = modelo.ToLowerInvariant();
+        if (n.Contains("lambo") || n.Contains("aventador")) return largoDeportivo;
+        if (n.Contains("sedan")) return largoSedan;
+        return largoAuto;
+    }
+
+    void PrepararVehiculo(GameObject go, string kind)
+    {
+        var ws = go.GetComponentInChildren<WheelSpinner>();
+        if (ws == null || ws.wheels == null || ws.wheels.Length == 0)
+        {
+            var ruedas = go.GetComponentsInChildren<Transform>(true)
+                .Where(t => { string n = t.name.ToLowerInvariant(); return n.Contains("wheel") || n.Contains("rueda") || n.Contains("llanta") || n.Contains("tire"); })
+                .Where(t => t.GetComponentInChildren<Renderer>() != null)
+                .ToArray();
+            if (ruedas.Length > 0)
+            {
+                if (ws == null) ws = go.AddComponent<WheelSpinner>();
+                ws.wheels = ruedas;
+                ws.CacheWheels();
+            }
+        }
+
+        if (!lucesDeNoche) return;
+        var rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return;
+        Bounds b = rs[0].bounds;
+        foreach (var x in rs) b.Encapsulate(x.bounds);
+        Transform tr = go.transform;
+        Vector3 min = tr.InverseTransformPoint(b.min), max = tr.InverseTransformPoint(b.max);
+        Vector3 lo = Vector3.Min(min, max), hi = Vector3.Max(min, max), size = hi - lo;
+
+        var grupo = new GameObject("Luces_Vehiculo").transform;
+        grupo.SetParent(tr, false);
+        float alto = lo.y + size.y * (kind == "moto" ? 0.55f : 0.42f);
+        float[] lados = kind == "moto" ? new[] { 0f } : new[] { -0.3f, 0.3f };
+        Vector2 tam = new Vector2(size.x * (kind == "moto" ? 0.25f : 0.16f), size.y * 0.09f);
+        foreach (float lado in lados)
+        {
+            Foco(grupo, new Vector3(lo.x + size.x * (0.5f + lado), alto, hi.z + size.z * 0.005f), Quaternion.Euler(0f, 180f, 0f), tam, colorFaros * intensidadFaros);
+            Foco(grupo, new Vector3(lo.x + size.x * (0.5f + lado), alto, lo.z - size.z * 0.005f), Quaternion.identity, tam, colorCalaveras * intensidadCalaveras);
+        }
+        grupo.gameObject.SetActive(EsDeNoche());
+        lucesVehiculos.Add(grupo.gameObject);
+    }
+
+    void Foco(Transform padre, Vector3 pos, Quaternion rot, Vector2 tam, Color color)
+    {
+        var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        Destroy(q.GetComponent<Collider>());
+        q.name = "Foco";
+        q.transform.SetParent(padre, false);
+        q.transform.localPosition = pos;
+        q.transform.localRotation = rot;
+        q.transform.localScale = new Vector3(tam.x, tam.y, 1f);
+        var r = q.GetComponent<Renderer>();
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.sharedMaterial = MaterialFoco(color);
+    }
+
+    readonly Dictionary<Color, Material> materialesFoco = new Dictionary<Color, Material>();
+    readonly List<GameObject> lucesVehiculos = new List<GameObject>();
+    MonoBehaviour modoNoche;
+    bool ultimoNoche;
+
+    Material MaterialFoco(Color color)
+    {
+        if (materialesFoco.TryGetValue(color, out var m)) return m;
+        var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+        m = new Material(shader) { name = "Foco_Vehiculo" };
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+        m.color = color;
+        materialesFoco[color] = m;
+        return m;
+    }
+
+    bool EsDeNoche() => modoNoche != null && modoNoche.enabled && modoNoche.gameObject.activeInHierarchy;
+
+    void Update()
+    {
+        bool noche = EsDeNoche();
+        if (noche == ultimoNoche) return;
+        ultimoNoche = noche;
+        lucesVehiculos.RemoveAll(g => g == null);
+        foreach (var g in lucesVehiculos) g.SetActive(noche);
     }
 
     void ApoyarEnSuelo(GameObject go, float suelo)
@@ -412,7 +550,9 @@ public class SimulationClient : MonoBehaviour
             go.transform.localScale = Vector3.Lerp(start, Vector3.zero, t / fadeSeconds);
             yield return null;
         }
-        if (go != null) Destroy(go);
+        if (go == null) yield break;
+        lucesVehiculos.RemoveAll(g => g == null || g.transform.IsChildOf(go.transform));
+        Destroy(go);
     }
 
     void Plan(View v, Vector3 target, bool cambioCarril = false)
