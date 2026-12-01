@@ -119,6 +119,16 @@ MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
 CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
 
+# Day mode: one step is one minute, so the reported minute is 0–59.
+STEPS_PER_HOUR = 60
+# Desired number of driving cars at each hour. Rush hour is 7:00 and 17:00.
+CARS_BY_HOUR = (
+    4, 2, 2, 2, 2, 6,          # 0–5
+    14, 28, 22, 16, 14, 14,    # 6–11
+    16, 14, 14, 16, 22, 28,    # 12–17
+    18, 12, 8, 6, 4, 4,        # 18–23
+)
+
 
 class CityModel(mesa.Model):
     """City grid with roads, sidewalks, parkings and traffic lights;
@@ -127,7 +137,8 @@ class CityModel(mesa.Model):
                  ambulances="27", combis=2, emergency_chance=0.02, assist_time=5,
                  communication=True, light_period=10, rng=None, debug_mode : bool = False,
                  motorcycles=0, car_routes="", motorcycle_routes="1-32, 15-4",
-                 pedestrian_routes="3-20, 21-9, 30-16"):
+                 pedestrian_routes="3-20, 21-9, 30-16",
+                 mode="sandbox", start_hour=7):
         """
         trips (cars) / motorcycles / pedestrians: number of agents with random origin
         and destination parkings (only pairs with a route between them).
@@ -142,8 +153,16 @@ class CityModel(mesa.Model):
         communication: True = proposed scenario (cars yield to ambulances when asked,
         combis only stop when someone gets on or off),
         False = base scenario (no protocols).
-    """
+        mode: "sandbox" finishes when every non-combi arrives; "day" runs a 24-hour
+        clock (one step = one minute) and keeps the car count near CARS_BY_HOUR.
+        In day mode, trips and car_routes are ignored.
+        start_hour: hour shown before the first step in day mode (clamped to 0–23).
+        """
+        if mode not in ("sandbox", "day"):
+            raise ValueError("mode must be sandbox or day")
         super().__init__(rng=rng)
+        self.mode = mode
+        self.start_hour = max(0, min(23, int(start_hour)))
         self.emergency_chance = emergency_chance
         self.communication = communication
         self.messages = []            # (step, sender, receiver, message), for debugging/reports
@@ -204,12 +223,16 @@ class CityModel(mesa.Model):
 
         # One agent per (origin parking, destination parking) pair
         self._can_drive, self._can_walk = {}, {}   # (origin, destination) -> route exists
-        for origin, destination in self.make_trips(trips, car_routes, self.can_drive, "car"):
-            try:
-                Car(self, self.parkings[origin], self.parkings[destination])
-            except ValueError as e:
-                if debug_mode:
-                    print(e)
+        if self.mode == "day":
+            for _ in range(CARS_BY_HOUR[self.start_hour]):
+                self._spawn_car()
+        else:
+            for origin, destination in self.make_trips(trips, car_routes, self.can_drive, "car"):
+                try:
+                    Car(self, self.parkings[origin], self.parkings[destination])
+                except ValueError as e:
+                    if debug_mode:
+                        print(e)
         for origin, destination in self.make_trips(motorcycles, motorcycle_routes,
                                                    self.can_drive, "motorcycle"):
             Motorcycle(self, self.parkings[origin], self.parkings[destination])
@@ -229,6 +252,55 @@ class CityModel(mesa.Model):
         self.service_area = self.find_service_area([self.parkings[b] for b in ambulances])
         for base in ambulances:
             Ambulance(self, self.parkings[base], assist_time)
+
+    def _cars(self):
+        """Cars only. Motorcycles, ambulances and combis are other classes."""
+        return self.agents_by_type.get(Car, ())
+
+    def _spawn_car(self):
+        """One car on a random trip between parkings that have a route."""
+        origin, destination = self.random_trips(1, self.can_drive)[0]
+        Car(self, self.parkings[origin], self.parkings[destination])
+
+    @property
+    def hour(self):
+        """0–23 in day mode, -1 in sandbox (so 0 is not read as midnight)."""
+        if self.mode != "day":
+            return -1
+        return (self.start_hour + self.steps // STEPS_PER_HOUR) % 24
+
+    @property
+    def minute(self):
+        """0–59 in day mode, -1 in sandbox."""
+        if self.mode != "day":
+            return -1
+        return self.steps % STEPS_PER_HOUR
+
+    @property
+    def target_cars(self):
+        """Driving cars wanted at this hour, or -1 in sandbox."""
+        if self.mode != "day":
+            return -1
+        return CARS_BY_HOUR[self.hour]
+
+    def _balance_day_traffic(self):
+        """Drop cars reported last step, keep this step's arrivals, fill up to the target.
+
+        An arrival stays for one frame with arrived=True so a viewer can fade it out.
+        Cars still driving are left alone when the target falls; new trips cover a rise.
+        """
+        for car in list(self._cars()):
+            if getattr(car, "reported_arrival", False):
+                car.remove()
+        driving = 0
+        for car in list(self._cars()):
+            if car.arrived:
+                car.reported_arrival = True
+            else:
+                driving += 1
+        while driving < self.target_cars:
+            self._spawn_car()
+            driving += 1
 
     def make_trips(self, n, routes, valid, kind):
         """The fixed trips in routes (checked first), then n random trips."""
@@ -519,5 +591,8 @@ class CityModel(mesa.Model):
 
         self.agents.shuffle_do("step")
 
-        if all(agent.arrived for agent in self.agents if not isinstance(agent, Combi)):
+        if self.mode == "day":
+            self._balance_day_traffic()
+            self.running = True
+        elif all(agent.arrived for agent in self.agents if not isinstance(agent, Combi)):
             self.running = False

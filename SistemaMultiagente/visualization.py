@@ -75,18 +75,32 @@ def propertylayer_portrayal(layer):
 
 
 model_params = {
+    "mode": {
+        "type": "Select",
+        "value": "sandbox",
+        "values": ["sandbox", "day"],
+        "label": "Mode",
+    },
+    "start_hour": {
+        "type": "SliderInt",
+        "value": 7,
+        "min": 0,
+        "max": 23,
+        "step": 1,
+        "label": "Day start hour",
+    },
     "trips": {
         "type": "SliderInt",
         "value": 10,
         "min": 0,
         "max": 1000,
         "step": 1,
-        "label": "Random car agents",
+        "label": "Random car agents (sandbox only)",
     },
     "car_routes": {
         "type": "InputText",
         "value": "",
-        "label": "Extra car trips (origin-destination parkings, e.g. 1-23)",
+        "label": "Extra car trips, sandbox only (e.g. 1-23)",
     },
     "motorcycles": {
         "type": "SliderInt",
