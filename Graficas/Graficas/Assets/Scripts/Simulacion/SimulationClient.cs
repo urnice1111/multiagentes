@@ -71,11 +71,14 @@ public class SimulationClient : MonoBehaviour
     [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; public string mode; public int hour = -1; public int minute = -1; public int target_cars = -1; }
     [Serializable] public class StepsResponse { public bool running; public Frame[] frames; }
 
+    enum Curva { Rapida, Entrada, Salida, Lineal }
+
     class View
     {
         public GameObject go;
-        public Vector3 from, forward, lateral;
+        public Vector3 from, forward, lateral, eje;
         public Quaternion rotFrom, rotTo;
+        public Curva curva;
         public WheelSpinner ruedas;
         public PedestrianAnimator peaton;
         public string estado;
@@ -86,6 +89,8 @@ public class SimulationClient : MonoBehaviour
     readonly Dictionary<string, View> views = new Dictionary<string, View>();
     readonly HashSet<string> finished = new HashSet<string>();
     readonly Dictionary<string, Vector2Int> siguiente = new Dictionary<string, Vector2Int>();
+    readonly Dictionary<string, List<Vector2Int>> futuro = new Dictionary<string, List<Vector2Int>>();
+    public int pasosAnticipacion = 12;
     readonly HashSet<Vector2Int> celdasVehiculos = new HashSet<Vector2Int>();
     public float separacionMoto = 0.28f;
     readonly Dictionary<Vector2Int, int> cellToLight = new Dictionary<Vector2Int, int>();
@@ -295,10 +300,13 @@ public class SimulationClient : MonoBehaviour
         CurrentStep = f.step;
         Hora = f.hour; Minuto = f.minute; AutosObjetivo = f.target_cars;
         siguiente.Clear();
-        if (pending.Count > 0)
+        futuro.Clear();
+        int i = 0;
+        foreach (var n in pending)
         {
-            var n = pending.Peek();
-            Guardar("car", n.cars); Guardar("amb", n.ambulances); Guardar("moto", n.motorcycles); Guardar("combi", n.combis);
+            if (i++ >= pasosAnticipacion) break;
+            bool primero = i == 1;
+            Guardar("car", n.cars, primero); Guardar("amb", n.ambulances, primero); Guardar("moto", n.motorcycles, primero); Guardar("combi", n.combis, primero);
         }
         celdasVehiculos.Clear();
         foreach (var arr in new[] { f.cars, f.ambulances, f.combis })
@@ -316,10 +324,17 @@ public class SimulationClient : MonoBehaviour
                     SetLight(g, l.green);
     }
 
-    void Guardar(string kind, AgentData[] agents)
+    void Guardar(string kind, AgentData[] agents, bool primero)
     {
         if (agents == null) return;
-        foreach (var a in agents) siguiente[kind + a.id] = new Vector2Int(a.x, a.y);
+        foreach (var a in agents)
+        {
+            string key = kind + a.id;
+            var celda = new Vector2Int(a.x, a.y);
+            if (primero) siguiente[key] = celda;
+            if (!futuro.TryGetValue(key, out var lista)) futuro[key] = lista = new List<Vector2Int>();
+            lista.Add(celda);
+        }
     }
 
     void SetLight(int g, bool green)
@@ -386,22 +401,28 @@ public class SimulationClient : MonoBehaviour
             }
             if (kind == "moto" && celdasVehiculos.Contains(new Vector2Int(a.x, a.y)))
             {
-                Vector3 f = v.go.transform.forward; f.y = 0f;
-                if (f.sqrMagnitude > 1e-4f) target += Vector3.Cross(Vector3.up, f.normalized) * separacionMoto;
+                Vector3 f = Eje(v);
+                if (f.sqrMagnitude > 1e-4f) target += Vector3.Cross(Vector3.up, f) * separacionMoto;
             }
+            var celda = new Vector2Int(a.x, a.y);
+            futuro.TryGetValue(key, out var fut);
             bool cambioCarril = false;
-            if (kind != "ped" && siguiente.TryGetValue(key, out var sig))
+            if (kind != "ped" && fut != null)
             {
                 Vector3 d = target - v.go.transform.position; d.y = 0f;
-                Vector3 dSig = ToWorld(sig.x, sig.y, 0f) - ToWorld(a.x, a.y, 0f);
-                Vector3 fw = v.go.transform.forward; fw.y = 0f;
+                Vector3 dSig = ProximoMovimiento(celda, fut, 0);
+                Vector3 fw = Eje(v);
                 bool perpendicular = d.sqrMagnitude > 0.25f && fw.sqrMagnitude > 1e-4f &&
-                    Mathf.Abs(Vector3.Dot(d.normalized, fw.normalized)) < 0.3f;
-                bool sigueDeLado = dSig.sqrMagnitude > 0.25f && Vector3.Dot(dSig.normalized, d.normalized) > 0.7f;
+                    Mathf.Abs(Vector3.Dot(d.normalized, fw)) < 0.3f;
+                bool sigueDeLado = Vector3.Dot(dSig, d.normalized) > 0.7f;
                 cambioCarril = perpendicular && !sigueDeLado;
             }
             Plan(v, target, cambioCarril);
-            if (kind != "ped") Girar(v, key, a, target);
+            if (kind != "ped")
+            {
+                Orientar(v, celda, fut, cambioCarril);
+                Girar(v, key, a, target);
+            }
             else EstadoPeaton(v, a.state);
 
             if (done)
@@ -417,6 +438,56 @@ public class SimulationClient : MonoBehaviour
                 }
             }
         }
+    }
+
+    void Orientar(View v, Vector2Int celda, List<Vector2Int> fut, bool cambioCarril)
+    {
+        Vector3 avance = new Vector3(v.forward.x, 0f, v.forward.z);
+        if (cambioCarril || avance.sqrMagnitude < 0.25f) return;
+        Vector3 din = Snap4(avance);
+        v.eje = din;
+        v.rotTo = Quaternion.LookRotation(Rumbo8(din, celda, fut));
+        bool diagFrom = EsDiagonal(v.rotFrom * Vector3.forward), diagTo = EsDiagonal(v.rotTo * Vector3.forward);
+        v.curva = diagFrom && diagTo ? Curva.Lineal : diagTo ? Curva.Entrada : diagFrom ? Curva.Salida : Curva.Rapida;
+    }
+
+    // Rumbo al llegar a `celda`: diagonal si en el siguiente paso dobla y sigue en esa dirección (curva), recto si no.
+    static Vector3 Rumbo8(Vector3 din, Vector2Int celda, List<Vector2Int> fut)
+    {
+        if (fut == null || fut.Count == 0 || fut[0] == celda) return din;
+        Vector3 dout = Direccion(celda, fut[0]);
+        if (Mathf.Abs(Vector3.Dot(din, dout)) > 0.3f) return din;
+        Vector3 despues = ProximoMovimiento(fut[0], fut, 1);
+        if (Vector3.Dot(despues, dout) < 0.7f) return din;
+        return (din + dout).normalized;
+    }
+
+    static Vector3 ProximoMovimiento(Vector2Int desde, List<Vector2Int> fut, int inicio)
+    {
+        if (fut == null) return Vector3.zero;
+        for (int i = inicio; i < fut.Count; i++)
+            if (fut[i] != desde) return Direccion(desde, fut[i]);
+        return Vector3.zero;
+    }
+
+    static Vector3 Direccion(Vector2Int a, Vector2Int b) => new Vector3(b.x - a.x, 0f, b.y - a.y).normalized;
+
+    static Vector3 Snap4(Vector3 f) =>
+        Mathf.Abs(f.x) > Mathf.Abs(f.z) ? new Vector3(Mathf.Sign(f.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(f.z));
+
+    static bool EsDiagonal(Vector3 f)
+    {
+        f.y = 0f;
+        if (f.sqrMagnitude < 1e-4f) return false;
+        f.Normalize();
+        return Mathf.Abs(f.x) > 0.5f && Mathf.Abs(f.z) > 0.5f;
+    }
+
+    static Vector3 Eje(View v)
+    {
+        if (v.eje.sqrMagnitude > 1e-4f) return v.eje;
+        Vector3 f = v.go.transform.forward; f.y = 0f;
+        return f.sqrMagnitude > 1e-4f ? Snap4(f) : Vector3.zero;
     }
 
     void Girar(View v, string key, AgentData a, Vector3 target)
@@ -668,6 +739,7 @@ public class SimulationClient : MonoBehaviour
         Transform tr = v.go.transform;
         v.from = tr.position;
         v.rotFrom = tr.rotation;
+        v.curva = Curva.Rapida;
         Vector3 d = target - v.from;
         Vector3 flat = new Vector3(d.x, 0f, d.z);
 
@@ -681,7 +753,7 @@ public class SimulationClient : MonoBehaviour
 
         if (Mathf.Abs(flat.x) > 0.01f && Mathf.Abs(flat.z) > 0.01f)
         {
-            Vector3 f = tr.forward;
+            Vector3 f = v.eje.sqrMagnitude > 1e-4f ? v.eje : tr.forward;
             bool alongX = Mathf.Abs(f.x) > Mathf.Abs(f.z);
             v.forward = alongX ? new Vector3(flat.x, d.y, 0f) : new Vector3(0f, d.y, flat.z);
             v.lateral = d - v.forward;
@@ -700,12 +772,14 @@ public class SimulationClient : MonoBehaviour
     {
         float turn = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / Mathf.Max(0.05f, turnSmoothing)));
         float side = Mathf.SmoothStep(0f, 1f, t);
+        float entrada = t * t, salida = 1f - (1f - t) * (1f - t);
         float k = Mathf.Tan(anguloCambioCarril * Mathf.Deg2Rad) / 1.5f;
         foreach (var v in views.Values)
         {
             if (!v.go.activeSelf || Time.time < v.retenidoHasta) continue;
             v.go.transform.position = v.from + v.forward * t + v.lateral * side;
-            Quaternion rot = Quaternion.Slerp(v.rotFrom, v.rotTo, turn);
+            float giro = v.curva == Curva.Entrada ? entrada : v.curva == Curva.Salida ? salida : v.curva == Curva.Lineal ? t : turn;
+            Quaternion rot = Quaternion.Slerp(v.rotFrom, v.rotTo, giro);
             if (v.lateral.sqrMagnitude > 1e-4f)
             {
                 Vector3 avance = v.forward.sqrMagnitude > 1e-4f ? v.forward : v.rotFrom * Vector3.forward * 1.5f;
