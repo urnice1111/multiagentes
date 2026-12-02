@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 2039a0ad0a9d05549928b70362f54902, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -63563,21 +63563,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cbf7d520c26484042b2afa67367b1770, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SimulationClient
-  serverUrl: http://127.0.0.1:5002
+  urlServidor: http://127.0.0.1:5001
   stepsPerRequest: 10
   modo: 0
-  horaInicio: 8
+  horaInicio: 14
   mostrarReloj: 1
-  autos: 1000
-  peatones: 200
-  rutasPeatones: 3-20, 21-9, 30-16
-  motos: 50
-  rutasMotos: 1-32, 15-4
-  ambulancias: 2
-  combis: 2
-  probabilidadEmergencia: 0.031
-  comunicacion: 1
-  duracionSemaforo: 10
   secondsPerStep: 0.5
   tiempoCaminarAmbulancia: 1.2
   carHeight: 0
@@ -63632,6 +63622,7 @@ MonoBehaviour:
   intensidadEmision: 4
   indicadoresVisibles: 1
   brilloLente: 2.5
+  pasosAnticipacion: 12
   separacionMoto: 0.28
 --- !u!1 &801072015
 GameObject:
@@ -132053,6 +132044,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1096291671}
   - component: {fileID: 800709641}
+  - component: {fileID: 1770975073}
   m_Layer: 0
   m_Name: ===SIMULACION===
   m_TagString: Untagged
@@ -132060,6 +132052,34 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1770975073
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1770975072}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0508882b835df8e4d80aa5081c66d96d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CicloDia
+  horaAmanecer: 6.5
+  horaAnochecer: 19
+  giroSol: -30
+  colorAtardecer: {r: 1, g: 0.55, b: 0.3, a: 1}
+  cielos:
+  - cielo: {fileID: 2100000, guid: d9dca9ae1786c394f9e79c637aa9a7bf, type: 2}
+    hora: 6
+  - cielo: {fileID: 2100000, guid: 85cf0b004bc4a654b9e501efcce47902, type: 2}
+    hora: 9
+  - cielo: {fileID: 2100000, guid: e391f00234292cc4f935308c11cf0e54, type: 2}
+    hora: 16
+  - cielo: {fileID: 2100000, guid: d4454f71d85928744be7771e2143dab7, type: 2}
+    hora: 18
+  - cielo: {fileID: 2100000, guid: 369b9ebe3a62b904dbc19bd332b44086, type: 2}
+    hora: 21
+  horasTransicion: 1.5
 --- !u!4 &1772286690
 Transform:
   m_ObjectHideFlags: 0
