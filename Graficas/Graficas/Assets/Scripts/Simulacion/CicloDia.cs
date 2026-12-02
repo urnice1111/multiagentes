@@ -2,13 +2,52 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public class CicloDia : MonoBehaviour
 {
+    public enum Estado { Automatico, Mediodia, Atardecer, Noche }
+
+    [Header("Horario")]
     [Range(0f, 24f)] public float horaAmanecer = 6.5f;
     [Range(0f, 24f)] public float horaAnochecer = 19f;
     public float giroSol = -30f;
-    public Color colorAtardecer = new Color(1f, 0.55f, 0.3f);
+
+    [Header("Activadores")]
+    public Estado estado = Estado.Automatico;
+    public Key teclaMediodia = Key.F1;
+    public Key teclaAtardecer = Key.F2;
+    public Key teclaNoche = Key.F3;
+    public Key teclaAutomatico = Key.F4;
+    [Range(0f, 24f)] public float horaMediodia = 13f;
+    [Range(0f, 24f)] public float horaAtardecer = 18.3f;
+    [Range(0f, 24f)] public float horaNoche = 22f;
+    [Range(0.1f, 10f)] public float segundosTransicion = 3f;
+    public bool mostrarEstado = true;
+
+    [Header("Mediodía radiante")]
+    public float intensidadMediodia = 1.6f;
+    [Range(1500f, 20000f)] public float temperaturaMediodia = 6800f;
+    [Range(0.5f, 1f)] public float sombraMediodia = 0.85f;
+    public float distanciaSombraMediodia = 50f;
+
+    [Header("Atardecer dramático")]
+    public float intensidadAtardecer = 1.25f;
+    [Range(1500f, 20000f)] public float temperaturaAtardecer = 2600f;
+    [Range(0.5f, 1f)] public float sombraAtardecer = 1f;
+    [Range(0f, 1f)] public float ambienteAtardecer = 0.45f;
+    public float distanciaSombraAtardecer = 35f;
+    [Range(1, 4)] public int cascadasAtardecer = 2;
+
+    [Header("Noche cyberpunk")]
+    [Range(0f, 1f)] public float intensidadLuna = 0.08f;
+    public Color colorLuna = new Color(0.55f, 0.6f, 1f);
+    [Range(0f, 1f)] public float ambienteNoche = 0.3f;
+    public float bloomNoche = 1.4f;
+    public float bloomDia = 0.1f;
+    public float umbralBloom = 1f;
 
     [Serializable]
     public class CieloHora
@@ -17,25 +56,36 @@ public class CicloDia : MonoBehaviour
         [Range(0f, 24f)] public float hora;
     }
 
+    [Header("Cielos")]
     public List<CieloHora> cielos = new List<CieloHora>();
     [Range(0.1f, 4f)] public float horasTransicion = 1.5f;
 
     SimulationClient cliente;
-    MonoBehaviour modoNoche;
     Light sol;
     readonly List<Light> lucesCiudad = new List<Light>();
-    readonly List<Renderer> brillosEdificios = new List<Renderer>();
-    MaterialPropertyBlock apagado;
+    readonly Dictionary<Material, Color> emisivos = new Dictionary<Material, Color>();
     static readonly int Emision = Shader.PropertyToID("_EmissionColor");
     static readonly string[] SinTocar = { "TRAFFIC", "CARS", "WALKERS", "SIDEWALKS", "MedianStrips", "Ground" };
-    float intensidadSol = -1f;
-    Color colorSol;
-    int estado = -1;
+    float ambienteIntensidad, reflejos;
+    Color ambienteColor;
+    int estadoLuces = -1;
+    float encendidoEmision = -1f;
     Material mezcla;
     Camera camara;
     float siguienteAmbiente;
+    float horaVisual = -1f;
+    Bloom bloom;
+    UniversalRenderPipelineAsset urp;
+    float distanciaOriginal;
+    int cascadasOriginal;
+    int faseSombras = -1;
     static readonly (string nombre, float hora)[] CielosPorDefecto =
         { ("Cloudymorning", 6f), ("CasualDay", 9f), ("CloudedSunGlow", 17f), ("CoriolisNight4k", 19.5f) };
+
+    public float HoraVisual => horaVisual;
+    public bool Noche => horaVisual >= 0f && EsDeNoche(horaVisual);
+    public bool EsDeNoche(float h) => h >= 0f && (h >= horaAnochecer || h < horaAmanecer);
+    public void Forzar(Estado nuevo) => estado = nuevo;
 
     void Reset() => CargarCielosPorDefecto();
 
@@ -63,11 +113,15 @@ public class CicloDia : MonoBehaviour
     void Start()
     {
         cliente = GetComponent<SimulationClient>();
-        modoNoche = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include)
-            .FirstOrDefault(m => m.GetType().Name == "ModoNocheNestor");
+        foreach (var m in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include))
+            if (m.GetType().Name == "ModoNocheNestor") m.enabled = false;
+
         var todas = FindObjectsByType<Light>(FindObjectsInactive.Include);
         sol = RenderSettings.sun != null ? RenderSettings.sun : todas.FirstOrDefault(l => l.type == LightType.Directional);
         lucesCiudad.AddRange(todas.Where(l => l.type != LightType.Directional && l.enabled));
+        ambienteIntensidad = RenderSettings.ambientIntensity;
+        ambienteColor = RenderSettings.ambientLight;
+        reflejos = RenderSettings.reflectionIntensity;
         camara = Camera.main;
 
         if (cielos.Count == 0) CargarCielosPorDefecto();
@@ -75,43 +129,161 @@ public class CicloDia : MonoBehaviour
         var shader = Shader.Find("Skybox/CubemapMezcla");
         if (cielos.Count > 0 && shader != null) mezcla = new Material(shader) { name = "Cielo_Mezcla" };
 
-        apagado = new MaterialPropertyBlock();
-        apagado.SetColor(Emision, Color.black);
+        PrepararEmisivos();
+        PrepararBloom();
+
+        urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if (urp != null) { distanciaOriginal = urp.shadowDistance; cascadasOriginal = urp.shadowCascadeCount; }
+    }
+
+    void PrepararEmisivos()
+    {
+        var copias = new Dictionary<Material, Material>();
         foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Include))
         {
             Transform raiz = r.transform.root;
             if (raiz == transform.root || SinTocar.Any(n => raiz.name.Contains(n))) continue;
-            if (r.sharedMaterials.Any(m => m != null && m.HasProperty(Emision) && m.IsKeywordEnabled("_EMISSION")
-                && m.GetColor(Emision).maxColorComponent > 0.01f))
-                brillosEdificios.Add(r);
+            var mats = r.sharedMaterials;
+            bool cambio = false;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                var m = mats[i];
+                if (m == null || !m.HasProperty(Emision) || !m.IsKeywordEnabled("_EMISSION") || m.GetColor(Emision).maxColorComponent <= 0.01f) continue;
+                if (!copias.TryGetValue(m, out var copia))
+                {
+                    copia = new Material(m) { name = m.name + "_Ciclo" };
+                    copias[m] = copia;
+                    emisivos[copia] = m.GetColor(Emision);
+                }
+                mats[i] = copia;
+                cambio = true;
+            }
+            if (cambio) r.sharedMaterials = mats;
         }
+    }
+
+    void PrepararBloom()
+    {
+        var go = new GameObject("Volumen_CicloDia");
+        go.transform.SetParent(transform, false);
+        var volumen = go.AddComponent<Volume>();
+        volumen.isGlobal = true;
+        volumen.priority = 10f;
+        var perfil = ScriptableObject.CreateInstance<VolumeProfile>();
+        volumen.sharedProfile = perfil;
+        bloom = perfil.Add<Bloom>(true);
+        bloom.threshold.value = umbralBloom;
+        bloom.scatter.value = 0.7f;
+        bloom.intensity.value = bloomDia;
+        bloom.highQualityFiltering.value = false;
     }
 
     void Update()
     {
+        LeerTeclas();
         if (cliente == null) return;
-        float h = cliente.HoraDecimal;
-        if (h < 0f) return;
 
-        bool noche = h >= horaAnochecer || h < horaAmanecer;
-        if (estado != (noche ? 1 : 0))
+        float objetivo = estado switch
         {
-            estado = noche ? 1 : 0;
-            if (modoNoche != null) modoNoche.enabled = noche;
+            Estado.Mediodia => horaMediodia,
+            Estado.Atardecer => horaAtardecer,
+            Estado.Noche => horaNoche,
+            _ => cliente.HoraDecimal
+        };
+        if (objetivo < 0f) return;
+        AvanzarHora(objetivo);
+        Aplicar(horaVisual);
+    }
+
+    void LeerTeclas()
+    {
+        var kb = Keyboard.current;
+        if (kb == null) return;
+        if (kb[teclaMediodia].wasPressedThisFrame) estado = Estado.Mediodia;
+        if (kb[teclaAtardecer].wasPressedThisFrame) estado = Estado.Atardecer;
+        if (kb[teclaNoche].wasPressedThisFrame) estado = Estado.Noche;
+        if (kb[teclaAutomatico].wasPressedThisFrame) estado = Estado.Automatico;
+    }
+
+    void AvanzarHora(float objetivo)
+    {
+        if (horaVisual < 0f) { horaVisual = objetivo; return; }
+        float falta = Mathf.Repeat(objetivo - horaVisual, 24f);
+        if (falta < 0.05f || falta > 23.9f) { horaVisual = objetivo; return; }
+        float paso = Mathf.Max(falta, 2f) / segundosTransicion * Time.deltaTime;
+        horaVisual = Mathf.Repeat(horaVisual + Mathf.Min(falta, paso), 24f);
+    }
+
+    void Aplicar(float h)
+    {
+        bool noche = EsDeNoche(h);
+        if (estadoLuces != (noche ? 1 : 0))
+        {
+            estadoLuces = noche ? 1 : 0;
             foreach (var l in lucesCiudad) if (l != null) l.enabled = noche;
-            foreach (var r in brillosEdificios) if (r != null) r.SetPropertyBlock(noche ? null : apagado);
-            if (!noche && sol != null) { intensidadSol = sol.intensity; colorSol = sol.color; }
         }
 
-        ActualizarCielo(h);
-
-        if (noche || sol == null || intensidadSol < 0f) return;
         float t = Mathf.InverseLerp(horaAmanecer, horaAnochecer, h);
+        float alto = noche ? 0f : Mathf.Sin(t * Mathf.PI);
+        float dorado = 1f - Mathf.Clamp01(alto * 1.6f);
+        float luzSol = noche ? 0f : Mathf.Clamp01(Mathf.Min(h - horaAmanecer, horaAnochecer - h) / 0.6f);
+        float nocturno = 1f - luzSol;
+
+        ActualizarCielo(h);
+        Encendido(nocturno);
+        if (bloom != null) bloom.intensity.value = Mathf.Lerp(bloomDia, bloomNoche, nocturno);
+
+        float ambienteDia = Mathf.Lerp(ambienteAtardecer, 1f, alto);
+        float luz = Mathf.Lerp(ambienteNoche, ambienteDia, luzSol);
+        RenderSettings.ambientIntensity = ambienteIntensidad * luz;
+        RenderSettings.ambientLight = ambienteColor * luz;
+        RenderSettings.reflectionIntensity = reflejos * luz;
+
+        Sombras(noche ? 2 : dorado > 0.5f ? 1 : 0);
+
+        if (sol == null) return;
+        if (noche)
+        {
+            sol.transform.rotation = Quaternion.Euler(60f, giroSol + 180f, 0f);
+            sol.useColorTemperature = false;
+            sol.color = colorLuna;
+            sol.intensity = intensidadLuna;
+            sol.shadows = LightShadows.None;
+            return;
+        }
         sol.transform.rotation = Quaternion.Euler(Mathf.Lerp(8f, 172f, t), giroSol, 0f);
-        float alto = Mathf.Sin(t * Mathf.PI);
-        float crepusculo = Mathf.Max(Mathf.InverseLerp(horaAnochecer - 1f, horaAnochecer, h), 1f - Mathf.InverseLerp(horaAmanecer, horaAmanecer + 1f, h));
-        sol.intensity = intensidadSol * Mathf.Lerp(0.35f, 1f, alto) * Mathf.Lerp(1f, 0.2f, crepusculo);
-        sol.color = Color.Lerp(colorAtardecer, colorSol, Mathf.Clamp01(alto * 2f));
+        sol.useColorTemperature = true;
+        sol.colorTemperature = Mathf.Lerp(temperaturaMediodia, temperaturaAtardecer, dorado);
+        sol.color = Color.white;
+        sol.intensity = Mathf.Max(intensidadLuna, Mathf.Lerp(intensidadAtardecer, intensidadMediodia, alto) * luzSol);
+        sol.shadows = LightShadows.Soft;
+        sol.shadowStrength = Mathf.Lerp(sombraMediodia, sombraAtardecer, dorado);
+    }
+
+    void Encendido(float nivel)
+    {
+        if (Mathf.Abs(nivel - encendidoEmision) < 0.01f) return;
+        encendidoEmision = nivel;
+        foreach (var kv in emisivos)
+            if (kv.Key != null) kv.Key.SetColor(Emision, kv.Value * nivel);
+    }
+
+    void Sombras(int fase)
+    {
+        if (urp == null || fase == faseSombras) return;
+        faseSombras = fase;
+        urp.shadowDistance = fase == 1 ? distanciaSombraAtardecer : distanciaSombraMediodia;
+        urp.shadowCascadeCount = fase == 0 ? cascadasOriginal : Mathf.Min(cascadasAtardecer, cascadasOriginal);
+    }
+
+    void OnDestroy()
+    {
+        if (urp != null && cascadasOriginal > 0)
+        {
+            urp.shadowDistance = distanciaOriginal;
+            urp.shadowCascadeCount = cascadasOriginal;
+        }
+        foreach (var m in emisivos.Keys) if (m != null) Destroy(m);
     }
 
     void ActualizarCielo(float h)
@@ -145,5 +317,17 @@ public class CicloDia : MonoBehaviour
         if (origen.HasProperty("_Tint")) mezcla.SetColor("_Tint" + lado, origen.GetColor("_Tint"));
         if (origen.HasProperty("_Exposure")) mezcla.SetFloat("_Exposure" + lado, origen.GetFloat("_Exposure"));
         if (origen.HasProperty("_Rotation")) mezcla.SetFloat("_Rotation" + lado, origen.GetFloat("_Rotation"));
+    }
+
+    void OnGUI()
+    {
+        if (!mostrarEstado || horaVisual < 0f) return;
+        bool noche = EsDeNoche(horaVisual);
+        float t = Mathf.InverseLerp(horaAmanecer, horaAnochecer, horaVisual);
+        bool dorado = !noche && Mathf.Sin(t * Mathf.PI) < 0.3125f;
+        string fase = noche ? "Noche cyberpunk" : dorado ? (horaVisual < 12f ? "Amanecer" : "Atardecer dramático") : "Mediodía radiante";
+        string modo = estado == Estado.Automatico ? "reloj de Mesa" : "forzado";
+        GUI.Label(new Rect(10, Screen.height - 30, 560, 24),
+            $"Iluminación: {fase} ({modo})   {teclaMediodia}/{teclaAtardecer}/{teclaNoche} forzar · {teclaAutomatico} automático");
     }
 }
