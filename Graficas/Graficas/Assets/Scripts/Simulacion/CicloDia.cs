@@ -64,6 +64,9 @@ public class CicloDia : MonoBehaviour
     Light sol;
     readonly List<Light> lucesCiudad = new List<Light>();
     readonly Dictionary<Material, Color> emisivos = new Dictionary<Material, Color>();
+    AnimacionEdificio[] animados;
+    ParpadeoVisible[] parpadeos;
+    MaterialPropertyBlock vacio;
     static readonly int Emision = Shader.PropertyToID("_EmissionColor");
     static readonly string[] SinTocar = { "TRAFFIC", "CARS", "WALKERS", "SIDEWALKS", "MedianStrips", "Ground" };
     float ambienteIntensidad, reflejos;
@@ -131,6 +134,9 @@ public class CicloDia : MonoBehaviour
 
         PrepararEmisivos();
         PrepararBloom();
+        animados = FindObjectsByType<AnimacionEdificio>(FindObjectsInactive.Include);
+        parpadeos = FindObjectsByType<ParpadeoVisible>(FindObjectsInactive.Include);
+        vacio = new MaterialPropertyBlock();
 
         urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
         if (urp != null) { distanciaOriginal = urp.shadowDistance; cascadasOriginal = urp.shadowCascadeCount; }
@@ -221,6 +227,7 @@ public class CicloDia : MonoBehaviour
         {
             estadoLuces = noche ? 1 : 0;
             foreach (var l in lucesCiudad) if (l != null) l.enabled = noche;
+            Animaciones(noche);
         }
 
         float t = Mathf.InverseLerp(horaAmanecer, horaAnochecer, h);
@@ -258,6 +265,27 @@ public class CicloDia : MonoBehaviour
         sol.intensity = Mathf.Max(intensidadLuna, Mathf.Lerp(intensidadAtardecer, intensidadMediodia, alto) * luzSol);
         sol.shadows = LightShadows.Soft;
         sol.shadowStrength = Mathf.Lerp(sombraMediodia, sombraAtardecer, dorado);
+    }
+
+    void Animaciones(bool noche)
+    {
+        foreach (var a in animados)
+        {
+            if (a == null) continue;
+            a.enabled = noche;
+            if (noche) continue;
+            foreach (var r in a.GetComponentsInChildren<Renderer>())
+            {
+                r.SetPropertyBlock(vacio);
+                for (int i = 0; i < r.sharedMaterials.Length; i++) r.SetPropertyBlock(vacio, i);
+            }
+        }
+        foreach (var p in parpadeos)
+        {
+            if (p == null) continue;
+            p.enabled = noche;
+            if (!noche && p.TryGetComponent<Renderer>(out var r)) r.enabled = true;
+        }
     }
 
     void Encendido(float nivel)
