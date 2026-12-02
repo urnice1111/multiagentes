@@ -110,7 +110,7 @@ TRAFFIC_LIGHTS = [
 BUS_STOPS = {
     1: (27, 8),
     2: (27, 33),
-    3: (33, 40),
+    3: (33, 41),
     4: (33, 15),
 }
 
@@ -479,12 +479,12 @@ class CityModel(mesa.Model):
         return None
 
 
-    def get_heuristic(self, cell, goal) -> int:
+    def get_heuristic(self, cell, goal) -> float:
         """Get heuristic from cell to goal with Chebyshev distance"""
         x1, y1 = cell.coordinate
         x2, y2 = goal.coordinate
 
-        return max(abs(x2 - x1), abs(y2 - y1))
+        return math.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2)
 
     def find_service_area(self, bases):
         """Road cells an ambulance can reach from every base and drive back from.
@@ -516,7 +516,7 @@ class CityModel(mesa.Model):
             exits = [n for n in base.neighborhood if self.is_road(n)]
             entries = [n for n in exits if self.can_move(n, base, goal=base)]
             cells = reach(exits, forward) & reach(entries, backward)
-            round_trip = any(self.route(base, other) and self.route(other, base)
+            round_trip = any(self.route_a_star(base, other) and self.route_a_star(other, base)
                              for other in self.parking_cells if other is not base)
             if not round_trip:
                 number = {c: n for n, c in self.parkings.items()}[base]

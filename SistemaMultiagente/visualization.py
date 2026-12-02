@@ -187,3 +187,4 @@ page = SolaraViz(
     model_params=model_params,
     name="City traffic",
 )
+
