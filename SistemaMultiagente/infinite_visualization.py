@@ -14,6 +14,12 @@ from model import CityModel, PARKINGS
 from visualization import (CityRenderer, agent_portrayal, model_params, post_process,
                            propertylayer_portrayal)
 
+# This page keeps a fixed population. Day mode has its own lifecycle on visualization.py.
+infinite_params = {
+    name: param for name, param in model_params.items()
+    if name not in ("mode", "start_hour")
+}
+
 
 class InfiniteCityModel(CityModel):
     """CityModel where arrived agents get replaced by new trips, forever.
@@ -53,7 +59,7 @@ class InfiniteCityModel(CityModel):
         return self.random_trips(1, valid)[0]
 
 
-model = InfiniteCityModel(**{name: param["value"] for name, param in model_params.items()})
+model = InfiniteCityModel(**{name: param["value"] for name, param in infinite_params.items()})
 
 renderer = CityRenderer(model=model, backend="matplotlib")
 renderer.draw_structure(lw=1, ls="solid", color="black", alpha=0.1)
@@ -64,6 +70,6 @@ renderer.post_process = post_process
 page = SolaraViz(
     model,
     renderer,
-    model_params=model_params,
+    model_params=infinite_params,
     name="City traffic (infinite)",
 )

@@ -4,6 +4,7 @@ from agents import Car, Pedestrian, Ambulance, Motorcycle
 
 app = Flask(__name__)
 model = CityModel()
+current_mode = model.mode
 
 def frame(m : CityModel) -> dict:
     def xy(a : dict):
@@ -11,6 +12,10 @@ def frame(m : CityModel) -> dict:
         return {"id": a.unique_id, "x": x, "y": y}
     return {
         "step": m.steps,
+        "mode": m.mode,
+        "hour": m.hour,
+        "minute": m.minute,
+        "target_cars": m.target_cars,
         "cars": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type[Car]],
         "pedestrians": [xy(a) | {"state": a.state, "arrived": a.arrived}
                         for a in m.agents.select(agent_type=Pedestrian)],
@@ -23,6 +28,15 @@ def frame(m : CityModel) -> dict:
 
 @app.get("/steps")
 def steps():
+    global model, current_mode
+    mode = request.args.get("mode", "sandbox")
+    if mode not in ("sandbox", "day"):
+        return jsonify(error="mode must be sandbox or day"), 400
+    # A new model only when the mode changes, so agent ids survive repeated polls.
+    if mode != current_mode:
+        start_hour = request.args.get("start_hour", default=7, type=int)
+        model = CityModel(mode=mode, start_hour=7 if start_hour is None else start_hour)
+        current_mode = mode
     n = request.args.get("n", default=5, type=int)
     frames : list[dict]= []
     for _ in range(n):

@@ -8,11 +8,17 @@ using System.Linq;
 public class SimulationClient : MonoBehaviour
 {
     [Header("Servidor")]
-    public string serverUrl = "http://127.0.0.1:5002";
+    public string urlServidor = "http://127.0.0.1:5000";
     public int stepsPerRequest = 10;
+    public enum ModoSimulacion { Dia, Sandbox }
+    public ModoSimulacion modo = ModoSimulacion.Dia;
+    [Range(0, 23)] public int horaInicio = 7;
+    public bool mostrarReloj = true;
+
 
     [Header("Reproducción")]
     public float secondsPerStep = 0.5f;
+    public float tiempoCaminarAmbulancia = 1.2f;
     public float carHeight = 0f;
     public float sidewalkHeight = 0.1f;
     [Range(0.05f, 1f)] public float turnSmoothing = 0.35f;
@@ -62,21 +68,29 @@ public class SimulationClient : MonoBehaviour
 
     [Serializable] public class AgentData { public int id; public int x; public int y; public bool arrived; public string state; }
     [Serializable] public class LightData { public int x; public int y; public bool green; }
-    [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; }
+    [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; public string mode; public int hour = -1; public int minute = -1; public int target_cars = -1; }
     [Serializable] public class StepsResponse { public bool running; public Frame[] frames; }
+
+    enum Curva { Rapida, Entrada, Salida, Lineal }
 
     class View
     {
         public GameObject go;
-        public Vector3 from, forward, lateral;
+        public Vector3 from, forward, lateral, eje;
         public Quaternion rotFrom, rotTo;
+        public Curva curva;
         public WheelSpinner ruedas;
+        public PedestrianAnimator peaton;
+        public string estado;
+        public float retenidoHasta;
     }
 
     readonly Queue<Frame> pending = new Queue<Frame>();
     readonly Dictionary<string, View> views = new Dictionary<string, View>();
     readonly HashSet<string> finished = new HashSet<string>();
     readonly Dictionary<string, Vector2Int> siguiente = new Dictionary<string, Vector2Int>();
+    readonly Dictionary<string, List<Vector2Int>> futuro = new Dictionary<string, List<Vector2Int>>();
+    public int pasosAnticipacion = 12;
     readonly HashSet<Vector2Int> celdasVehiculos = new HashSet<Vector2Int>();
     public float separacionMoto = 0.28f;
     readonly Dictionary<Vector2Int, int> cellToLight = new Dictionary<Vector2Int, int>();
@@ -91,6 +105,10 @@ public class SimulationClient : MonoBehaviour
     bool running = true;
     bool requesting;
     public int CurrentStep { get; private set; }
+    public int Hora { get; private set; } = -1;
+    public int Minuto { get; private set; } = -1;
+    public int AutosObjetivo { get; private set; } = -1;
+    public float HoraDecimal => Hora < 0 ? -1f : Hora + Minuto / 60f;
 
     void Start()
     {
@@ -246,19 +264,29 @@ public class SimulationClient : MonoBehaviour
         Debug.Log($"Simulación terminada en el paso {CurrentStep}.");
     }
 
+    bool conectado, avisoEspera;
+
     IEnumerator Request()
     {
         requesting = true;
-        using (var req = UnityWebRequest.Get($"{serverUrl}/steps?n={stepsPerRequest}"))
+        using (var req = UnityWebRequest.Get($"{urlServidor}/steps?n={stepsPerRequest}&mode={(modo == ModoSimulacion.Dia ? "day" : "sandbox")}&start_hour={horaInicio}"))
         {
             yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success)
+            if (req.result == UnityWebRequest.Result.ConnectionError && !conectado)
             {
-                Debug.LogWarning($"Servidor de simulación ({serverUrl}): {req.error}");
+                if (!avisoEspera) Debug.Log("Esperando a que arranque el servidor de Mesa...");
+                avisoEspera = true;
+                yield return new WaitForSeconds(1f);
+            }
+            else if (req.result != UnityWebRequest.Result.Success)
+            {
+                Debug.LogWarning($"Servidor de simulación ({urlServidor}): {req.error} {req.downloadHandler?.text}");
                 yield return new WaitForSeconds(1f);
             }
             else
             {
+                if (!conectado) Debug.Log("Conectado al servidor de Mesa.");
+                conectado = true;
                 var data = JsonUtility.FromJson<StepsResponse>(req.downloadHandler.text);
                 running = data.running;
                 foreach (var f in data.frames) pending.Enqueue(f);
@@ -270,11 +298,15 @@ public class SimulationClient : MonoBehaviour
     void Apply(Frame f)
     {
         CurrentStep = f.step;
+        Hora = f.hour; Minuto = f.minute; AutosObjetivo = f.target_cars;
         siguiente.Clear();
-        if (pending.Count > 0)
+        futuro.Clear();
+        int i = 0;
+        foreach (var n in pending)
         {
-            var n = pending.Peek();
-            Guardar("car", n.cars); Guardar("amb", n.ambulances); Guardar("moto", n.motorcycles); Guardar("combi", n.combis);
+            if (i++ >= pasosAnticipacion) break;
+            bool primero = i == 1;
+            Guardar("car", n.cars, primero); Guardar("amb", n.ambulances, primero); Guardar("moto", n.motorcycles, primero); Guardar("combi", n.combis, primero);
         }
         celdasVehiculos.Clear();
         foreach (var arr in new[] { f.cars, f.ambulances, f.combis })
@@ -292,10 +324,17 @@ public class SimulationClient : MonoBehaviour
                     SetLight(g, l.green);
     }
 
-    void Guardar(string kind, AgentData[] agents)
+    void Guardar(string kind, AgentData[] agents, bool primero)
     {
         if (agents == null) return;
-        foreach (var a in agents) siguiente[kind + a.id] = new Vector2Int(a.x, a.y);
+        foreach (var a in agents)
+        {
+            string key = kind + a.id;
+            var celda = new Vector2Int(a.x, a.y);
+            if (primero) siguiente[key] = celda;
+            if (!futuro.TryGetValue(key, out var lista)) futuro[key] = lista = new List<Vector2Int>();
+            lista.Add(celda);
+        }
     }
 
     void SetLight(int g, bool green)
@@ -362,31 +401,93 @@ public class SimulationClient : MonoBehaviour
             }
             if (kind == "moto" && celdasVehiculos.Contains(new Vector2Int(a.x, a.y)))
             {
-                Vector3 f = v.go.transform.forward; f.y = 0f;
-                if (f.sqrMagnitude > 1e-4f) target += Vector3.Cross(Vector3.up, f.normalized) * separacionMoto;
+                Vector3 f = Eje(v);
+                if (f.sqrMagnitude > 1e-4f) target += Vector3.Cross(Vector3.up, f) * separacionMoto;
             }
+            var celda = new Vector2Int(a.x, a.y);
+            futuro.TryGetValue(key, out var fut);
             bool cambioCarril = false;
-            if (kind != "ped" && siguiente.TryGetValue(key, out var sig))
+            if (kind != "ped" && fut != null)
             {
                 Vector3 d = target - v.go.transform.position; d.y = 0f;
-                Vector3 dSig = ToWorld(sig.x, sig.y, 0f) - ToWorld(a.x, a.y, 0f);
-                Vector3 fw = v.go.transform.forward; fw.y = 0f;
+                Vector3 dSig = ProximoMovimiento(celda, fut, 0);
+                Vector3 fw = Eje(v);
                 bool perpendicular = d.sqrMagnitude > 0.25f && fw.sqrMagnitude > 1e-4f &&
-                    Mathf.Abs(Vector3.Dot(d.normalized, fw.normalized)) < 0.3f;
-                bool sigueDeLado = dSig.sqrMagnitude > 0.25f && Vector3.Dot(dSig.normalized, d.normalized) > 0.7f;
+                    Mathf.Abs(Vector3.Dot(d.normalized, fw)) < 0.3f;
+                bool sigueDeLado = Vector3.Dot(dSig, d.normalized) > 0.7f;
                 cambioCarril = perpendicular && !sigueDeLado;
             }
             Plan(v, target, cambioCarril);
-            if (kind != "ped") Girar(v, key, a, target);
+            if (kind != "ped")
+            {
+                Orientar(v, celda, fut, cambioCarril);
+                Girar(v, key, a, target);
+            }
+            else EstadoPeaton(v, a.state);
 
             if (done)
             {
                 finished.Add(key);
                 views.Remove(key);
-                v.go.transform.position = target;
-                StartCoroutine(FadeOut(v.go));
+                if (kind == "ped" && a.state == "attended" && v.peaton != null)
+                    StartCoroutine(Recoger(v.go, v.peaton));
+                else
+                {
+                    v.go.transform.position = target;
+                    StartCoroutine(FadeOut(v.go));
+                }
             }
         }
+    }
+
+    void Orientar(View v, Vector2Int celda, List<Vector2Int> fut, bool cambioCarril)
+    {
+        Vector3 avance = new Vector3(v.forward.x, 0f, v.forward.z);
+        if (cambioCarril || avance.sqrMagnitude < 0.25f) return;
+        Vector3 din = Snap4(avance);
+        v.eje = din;
+        v.rotTo = Quaternion.LookRotation(Rumbo8(din, celda, fut));
+        bool diagFrom = EsDiagonal(v.rotFrom * Vector3.forward), diagTo = EsDiagonal(v.rotTo * Vector3.forward);
+        v.curva = diagFrom && diagTo ? Curva.Lineal : diagTo ? Curva.Entrada : diagFrom ? Curva.Salida : Curva.Rapida;
+    }
+
+    // Rumbo al llegar a `celda`: diagonal si en el siguiente paso dobla y sigue en esa dirección (curva), recto si no.
+    static Vector3 Rumbo8(Vector3 din, Vector2Int celda, List<Vector2Int> fut)
+    {
+        if (fut == null || fut.Count == 0 || fut[0] == celda) return din;
+        Vector3 dout = Direccion(celda, fut[0]);
+        if (Mathf.Abs(Vector3.Dot(din, dout)) > 0.3f) return din;
+        Vector3 despues = ProximoMovimiento(fut[0], fut, 1);
+        if (Vector3.Dot(despues, dout) < 0.7f) return din;
+        return (din + dout).normalized;
+    }
+
+    static Vector3 ProximoMovimiento(Vector2Int desde, List<Vector2Int> fut, int inicio)
+    {
+        if (fut == null) return Vector3.zero;
+        for (int i = inicio; i < fut.Count; i++)
+            if (fut[i] != desde) return Direccion(desde, fut[i]);
+        return Vector3.zero;
+    }
+
+    static Vector3 Direccion(Vector2Int a, Vector2Int b) => new Vector3(b.x - a.x, 0f, b.y - a.y).normalized;
+
+    static Vector3 Snap4(Vector3 f) =>
+        Mathf.Abs(f.x) > Mathf.Abs(f.z) ? new Vector3(Mathf.Sign(f.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(f.z));
+
+    static bool EsDiagonal(Vector3 f)
+    {
+        f.y = 0f;
+        if (f.sqrMagnitude < 1e-4f) return false;
+        f.Normalize();
+        return Mathf.Abs(f.x) > 0.5f && Mathf.Abs(f.z) > 0.5f;
+    }
+
+    static Vector3 Eje(View v)
+    {
+        if (v.eje.sqrMagnitude > 1e-4f) return v.eje;
+        Vector3 f = v.go.transform.forward; f.y = 0f;
+        return f.sqrMagnitude > 1e-4f ? Snap4(f) : Vector3.zero;
     }
 
     void Girar(View v, string key, AgentData a, Vector3 target)
@@ -521,6 +622,15 @@ public class SimulationClient : MonoBehaviour
         foreach (var g in lucesVehiculos) g.SetActive(noche);
     }
 
+    void OnGUI()
+    {
+        if (!mostrarReloj || Hora < 0) return;
+        var estilo = new GUIStyle(GUI.skin.box) { fontSize = 22, alignment = TextAnchor.MiddleCenter, richText = true };
+        string texto = $"{Hora:00}:{Minuto:00}";
+        if (AutosObjetivo >= 0) texto += $"\n<size=13>autos: {AutosObjetivo}</size>";
+        GUI.Box(new Rect(Screen.width - 130, 10, 120, 60), texto, estilo);
+    }
+
     void ApoyarEnSuelo(GameObject go, float suelo)
     {
         var rs = go.GetComponentsInChildren<Renderer>();
@@ -542,8 +652,77 @@ public class SimulationClient : MonoBehaviour
         return list;
     }
 
-    IEnumerator FadeOut(GameObject go)
+    void EstadoPeaton(View v, string estado)
     {
+        if (v.estado == estado) return;
+        if (v.peaton == null) v.peaton = v.go.GetComponent<PedestrianAnimator>();
+        string antes = v.estado;
+        v.estado = estado;
+        if (v.peaton != null) v.peaton.SetHerido(estado == "emergency" || estado == "being_assisted");
+        if (estado == "riding") StartCoroutine(Subir(v));
+        else if (antes == "riding")
+        {
+            Mostrar(v.go, true);
+            if (v.peaton != null) v.peaton.PlayExitCar();
+        }
+    }
+
+    IEnumerator Subir(View v)
+    {
+        float duracion = 0.3f;
+        if (v.peaton != null)
+        {
+            v.peaton.PlayEnterCar();
+            duracion = Mathf.Max(duracion, v.peaton.DuracionSubir);
+        }
+        yield return new WaitForSeconds(duracion);
+        if (v.go != null && v.estado == "riding") Mostrar(v.go, false);
+    }
+
+    IEnumerator Recoger(GameObject go, PedestrianAnimator anim)
+    {
+        Vector3 aqui = go.transform.position;
+        View amb = views.Where(kv => kv.Key.StartsWith("amb")).Select(kv => kv.Value)
+            .OrderBy(x => (x.go.transform.position - aqui).sqrMagnitude).FirstOrDefault();
+        float subir = Mathf.Max(0.3f, anim.DuracionSubir);
+        if (amb != null) amb.retenidoHasta = Time.time + 0.5f + tiempoCaminarAmbulancia + subir + 0.2f;
+
+        anim.SetHerido(false);
+        yield return new WaitForSeconds(0.5f);
+
+        if (amb != null && go != null)
+        {
+            Transform t = amb.go.transform;
+            Vector3 destino = t.position - t.forward * 0.4f;
+            destino.y = go.transform.position.y;
+            float velocidad = Mathf.Max(0.5f, Vector3.Distance(go.transform.position, destino) / tiempoCaminarAmbulancia);
+            while (go != null && (go.transform.position - destino).sqrMagnitude > 0.0004f)
+            {
+                Vector3 dir = destino - go.transform.position; dir.y = 0f;
+                if (dir.sqrMagnitude > 1e-4f)
+                    go.transform.rotation = Quaternion.Slerp(go.transform.rotation, Quaternion.LookRotation(dir), 10f * Time.deltaTime);
+                go.transform.position = Vector3.MoveTowards(go.transform.position, destino, velocidad * Time.deltaTime);
+                yield return null;
+            }
+            if (go == null) yield break;
+            Vector3 mira = t.position - go.transform.position; mira.y = 0f;
+            if (mira.sqrMagnitude > 1e-4f) go.transform.rotation = Quaternion.LookRotation(mira);
+        }
+
+        anim.PlayEnterCar();
+        yield return new WaitForSeconds(subir);
+        if (go != null) Destroy(go);
+    }
+
+    static void Mostrar(GameObject go, bool visible)
+    {
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = visible;
+    }
+
+    IEnumerator FadeOut(GameObject go, float espera = 0f)
+    {
+        if (espera > 0f) yield return new WaitForSeconds(espera);
+        if (go == null) yield break;
         Vector3 start = go.transform.localScale;
         for (float t = 0; t < fadeSeconds && go != null; t += Time.deltaTime)
         {
@@ -560,6 +739,7 @@ public class SimulationClient : MonoBehaviour
         Transform tr = v.go.transform;
         v.from = tr.position;
         v.rotFrom = tr.rotation;
+        v.curva = Curva.Rapida;
         Vector3 d = target - v.from;
         Vector3 flat = new Vector3(d.x, 0f, d.z);
 
@@ -573,7 +753,7 @@ public class SimulationClient : MonoBehaviour
 
         if (Mathf.Abs(flat.x) > 0.01f && Mathf.Abs(flat.z) > 0.01f)
         {
-            Vector3 f = tr.forward;
+            Vector3 f = v.eje.sqrMagnitude > 1e-4f ? v.eje : tr.forward;
             bool alongX = Mathf.Abs(f.x) > Mathf.Abs(f.z);
             v.forward = alongX ? new Vector3(flat.x, d.y, 0f) : new Vector3(0f, d.y, flat.z);
             v.lateral = d - v.forward;
@@ -592,12 +772,14 @@ public class SimulationClient : MonoBehaviour
     {
         float turn = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / Mathf.Max(0.05f, turnSmoothing)));
         float side = Mathf.SmoothStep(0f, 1f, t);
+        float entrada = t * t, salida = 1f - (1f - t) * (1f - t);
         float k = Mathf.Tan(anguloCambioCarril * Mathf.Deg2Rad) / 1.5f;
         foreach (var v in views.Values)
         {
-            if (!v.go.activeSelf) continue;
+            if (!v.go.activeSelf || Time.time < v.retenidoHasta) continue;
             v.go.transform.position = v.from + v.forward * t + v.lateral * side;
-            Quaternion rot = Quaternion.Slerp(v.rotFrom, v.rotTo, turn);
+            float giro = v.curva == Curva.Entrada ? entrada : v.curva == Curva.Salida ? salida : v.curva == Curva.Lineal ? t : turn;
+            Quaternion rot = Quaternion.Slerp(v.rotFrom, v.rotTo, giro);
             if (v.lateral.sqrMagnitude > 1e-4f)
             {
                 Vector3 avance = v.forward.sqrMagnitude > 1e-4f ? v.forward : v.rotFrom * Vector3.forward * 1.5f;

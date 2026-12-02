@@ -14,19 +14,19 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 1
-  m_FogColor: {r: 0.04, g: 0.025, b: 0.08, a: 1}
+  m_Fog: 0
+  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   m_FogMode: 3
-  m_FogDensity: 0.008
+  m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.085, g: 0.08, b: 0.15, a: 1}
+  m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
-  m_AmbientMode: 3
+  m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 2039a0ad0a9d05549928b70362f54902, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -35,7 +35,7 @@ RenderSettings:
   m_DefaultReflectionMode: 0
   m_DefaultReflectionResolution: 128
   m_ReflectionBounces: 1
-  m_ReflectionIntensity: 0.2
+  m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
   m_UseRadianceAmbientProbe: 0
@@ -63563,9 +63563,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cbf7d520c26484042b2afa67367b1770, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SimulationClient
-  serverUrl: http://127.0.0.1:5002
+  urlServidor: http://127.0.0.1:5001
   stepsPerRequest: 10
+  modo: 0
+  horaInicio: 14
+  mostrarReloj: 1
   secondsPerStep: 0.5
+  tiempoCaminarAmbulancia: 1.2
   carHeight: 0
   sidewalkHeight: 0.1
   turnSmoothing: 0.25
@@ -63618,6 +63622,7 @@ MonoBehaviour:
   intensidadEmision: 4
   indicadoresVisibles: 1
   brilloLente: 2.5
+  pasosAnticipacion: 12
   separacionMoto: 0.28
 --- !u!1 &801072015
 GameObject:
@@ -79477,7 +79482,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &960622673
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -105347,7 +105352,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2100000, guid: 0f569cba4c57c4481b5dc8b15a9aeb91, type: 2}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: -4498828804300845992, guid: 4c41e1728719749f4ae4e00bf8a787eb, type: 3}
+    - {fileID: -7067641111143992024, guid: 4c41e1728719749f4ae4e00bf8a787eb, type: 3}
+    - {fileID: 8390067323882860857, guid: 4c41e1728719749f4ae4e00bf8a787eb, type: 3}
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 2774220344278030320, guid: 4c41e1728719749f4ae4e00bf8a787eb, type: 3}
       insertIndex: -1
@@ -111329,8 +111337,8 @@ Camera:
   m_GameObject: {fileID: 1425603358}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.015, g: 0.015, b: 0.05, a: 1}
+  m_ClearFlags: 1
+  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -130495,8 +130503,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 0.55, g: 0.6, b: 1, a: 1}
-  m_Intensity: 0.1
+  m_Color: {r: 1, g: 0.95686275, b: 0.8392157, a: 1}
+  m_Intensity: 1
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.802082
@@ -132036,6 +132044,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1096291671}
   - component: {fileID: 800709641}
+  - component: {fileID: 1770975073}
   m_Layer: 0
   m_Name: ===SIMULACION===
   m_TagString: Untagged
@@ -132043,6 +132052,34 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1770975073
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1770975072}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0508882b835df8e4d80aa5081c66d96d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CicloDia
+  horaAmanecer: 6.5
+  horaAnochecer: 19
+  giroSol: -30
+  colorAtardecer: {r: 1, g: 0.55, b: 0.3, a: 1}
+  cielos:
+  - cielo: {fileID: 2100000, guid: d9dca9ae1786c394f9e79c637aa9a7bf, type: 2}
+    hora: 6
+  - cielo: {fileID: 2100000, guid: 85cf0b004bc4a654b9e501efcce47902, type: 2}
+    hora: 9
+  - cielo: {fileID: 2100000, guid: e391f00234292cc4f935308c11cf0e54, type: 2}
+    hora: 16
+  - cielo: {fileID: 2100000, guid: d4454f71d85928744be7771e2143dab7, type: 2}
+    hora: 18
+  - cielo: {fileID: 2100000, guid: 369b9ebe3a62b904dbc19bd332b44086, type: 2}
+    hora: 21
+  horasTransicion: 1.5
 --- !u!4 &1772286690
 Transform:
   m_ObjectHideFlags: 0
@@ -147087,9 +147124,11 @@ MonoBehaviour:
   walk: {fileID: -203655887218126122, guid: bc260ee43c4834bf6a91888346a13970, type: 3}
   enterCar: {fileID: -203655887218126122, guid: 9c8636b661bd847269762fc6903b59e5, type: 3}
   exitCar: {fileID: -203655887218126122, guid: b616582c3597d476b8c53e635cce1d68, type: 3}
+  lesionado: {fileID: -203655887218126122, guid: 130b7e24c4a98b240bd168edf3246ea5, type: 3}
   walkThreshold: 0.05
   referenceWalkSpeed: 1.3
   blendSpeed: 6
+  velocidadSubirBajar: 2.5
 --- !u!1 &1908875732
 GameObject:
   m_ObjectHideFlags: 0
@@ -158416,9 +158455,11 @@ MonoBehaviour:
   walk: {fileID: -203655887218126122, guid: 8bd8fa052a75244af8f7726f82a98cb5, type: 3}
   enterCar: {fileID: -203655887218126122, guid: 1374857fc90a141c2811a1997f13c287, type: 3}
   exitCar: {fileID: -203655887218126122, guid: 3a7da75415e874530a2f3a84a1968ccd, type: 3}
+  lesionado: {fileID: -203655887218126122, guid: f92cd1292e366b045a280368463bca2b, type: 3}
   walkThreshold: 0.05
   referenceWalkSpeed: 1.3
   blendSpeed: 3
+  velocidadSubirBajar: 2.5
 --- !u!1 &2113855829
 GameObject:
   m_ObjectHideFlags: 0
