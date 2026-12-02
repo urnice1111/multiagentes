@@ -63,11 +63,12 @@ public class CicloDia : MonoBehaviour
     SimulationClient cliente;
     Light sol;
     readonly List<Light> lucesCiudad = new List<Light>();
-    readonly Dictionary<Material, Color> emisivos = new Dictionary<Material, Color>();
+    readonly Dictionary<Material, (int propiedad, Color color)> emisivos = new Dictionary<Material, (int, Color)>();
     AnimacionEdificio[] animados;
     ParpadeoVisible[] parpadeos;
     MaterialPropertyBlock vacio;
     static readonly int Emision = Shader.PropertyToID("_EmissionColor");
+    static readonly int EmisionGltf = Shader.PropertyToID("emissiveFactor");
     static readonly string[] SinTocar = { "TRAFFIC", "CARS", "WALKERS", "SIDEWALKS", "MedianStrips", "Ground" };
     float ambienteIntensidad, reflejos;
     Color ambienteColor;
@@ -154,18 +155,27 @@ public class CicloDia : MonoBehaviour
             for (int i = 0; i < mats.Length; i++)
             {
                 var m = mats[i];
-                if (m == null || !m.HasProperty(Emision) || !m.IsKeywordEnabled("_EMISSION") || m.GetColor(Emision).maxColorComponent <= 0.01f) continue;
+                int propiedad = PropiedadEmision(m);
+                if (propiedad == 0) continue;
                 if (!copias.TryGetValue(m, out var copia))
                 {
                     copia = new Material(m) { name = m.name + "_Ciclo" };
                     copias[m] = copia;
-                    emisivos[copia] = m.GetColor(Emision);
+                    emisivos[copia] = (propiedad, m.GetColor(propiedad));
                 }
                 mats[i] = copia;
                 cambio = true;
             }
             if (cambio) r.sharedMaterials = mats;
         }
+    }
+
+    static int PropiedadEmision(Material m)
+    {
+        if (m == null) return 0;
+        if (m.HasProperty(Emision) && m.IsKeywordEnabled("_EMISSION") && m.GetColor(Emision).maxColorComponent > 0.01f) return Emision;
+        if (m.HasProperty(EmisionGltf) && m.GetColor(EmisionGltf).maxColorComponent > 0.01f) return EmisionGltf;
+        return 0;
     }
 
     void PrepararBloom()
@@ -293,7 +303,7 @@ public class CicloDia : MonoBehaviour
         if (Mathf.Abs(nivel - encendidoEmision) < 0.01f) return;
         encendidoEmision = nivel;
         foreach (var kv in emisivos)
-            if (kv.Key != null) kv.Key.SetColor(Emision, kv.Value * nivel);
+            if (kv.Key != null) kv.Key.SetColor(kv.Value.propiedad, kv.Value.color * nivel);
     }
 
     void Sombras(int fase)
