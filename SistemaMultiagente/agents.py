@@ -80,7 +80,7 @@ class Car(CellAgent):
             # a legal move, or a sideways shift to a lane going the same way
             if not (model.can_move(self.cell, cell) or model.roads[cell.coordinate] == here):
                 continue
-            new_path = model.route(cell, self.destination)
+            new_path = model.route_a_star(cell, self.destination)
             if new_path is not None:
                 options.append((len(new_path), cell, new_path))
 
@@ -337,7 +337,7 @@ class Ambulance(Car):
             stop = pedestrian.cell.connections.get(offset)
             if stop not in self.model.service_area:
                 continue  # also skips cells it could not drive back from
-            path = [] if stop is self.cell else self.model.route(self.cell, stop)
+            path = [] if stop is self.cell else self.model.route_a_star(self.cell, stop)
             if path is not None and (best is None or len(path) < len(best[1])):
                 best = (stop, path)
         if best is None:
@@ -351,7 +351,7 @@ class Ambulance(Car):
 
     def go_to(self, goal, state, path=None):
         self.destination = goal
-        self.path = path if path is not None else (self.model.route(self.cell, goal) or [])
+        self.path = path if path is not None else (self.model.route_a_star(self.cell, goal) or [])
         self.state = state
         self.arrived = False
         self.waiting = 0
