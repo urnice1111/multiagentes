@@ -377,7 +377,7 @@ public class SimulationClient : MonoBehaviour
         {
             string key = kind + a.id;
             if (finished.Contains(key)) continue;
-            bool done = ((kind == "car" || kind == "moto") && a.arrived) || (kind == "ped" && (a.state == "arrived" || a.state == "attended"));
+            bool done = ((kind == "car" || kind == "moto" || kind == "combi") && a.arrived) || (kind == "ped" && (a.state == "arrived" || a.state == "attended"));
             float y = kind == "ped" && a.state == "crossing" ? carHeight : h;
             Vector3 target = ToWorld(a.x, a.y, y);
             if (!views.TryGetValue(key, out var v))

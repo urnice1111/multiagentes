@@ -108,12 +108,12 @@ model_params = {
         "min": 0,
         "max": 100,
         "step": 1,
-        "label": "Random motorcycle agents",
+        "label": "Random motorcycle agents (sandbox only)",
     },
     "motorcycle_routes": {
         "type": "InputText",
         "value": "1-32, 15-4",
-        "label": "Extra motorcycle trips (origin-destination parkings)",
+        "label": "Extra motorcycle trips, sandbox only (origin-destination parkings)",
     },
     "pedestrians": {
         "type": "SliderInt",
@@ -121,12 +121,12 @@ model_params = {
         "min": 0,
         "max": 100,
         "step": 1,
-        "label": "Random pedestrian agents",
+        "label": "Random pedestrian agents (sandbox only)",
     },
     "pedestrian_routes": {
         "type": "InputText",
         "value": "3-20, 21-9, 30-16",
-        "label": "Extra pedestrian trips (origin-destination parkings)",
+        "label": "Extra pedestrian trips, sandbox only (origin-destination parkings)",
     },
     "ambulances": {
         "type": "InputText",

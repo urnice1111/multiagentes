@@ -131,6 +131,19 @@ CARS_BY_HOUR = (
     16, 14, 14, 16, 22, 28,    # 12–17
     18, 12, 8, 6, 4, 4,        # 18–23
 )
+MOTORCYCLES_BY_HOUR = (
+    2, 1, 1, 1, 1, 2,          # 0–5
+    4, 8, 6, 4, 4, 4,          # 6–11
+    5, 4, 4, 5, 6, 8,          # 12–17
+    6, 4, 3, 3, 2, 2,          # 18–23
+)
+PEDESTRIANS_BY_HOUR = (
+    2, 1, 1, 1, 1, 2,          # 0–5
+    6, 12, 10, 8, 8, 10,       # 6–11
+    12, 10, 8, 8, 10, 12,      # 12–17
+    10, 8, 6, 4, 3, 2,         # 18–23
+)
+COMBI_HOURS = (6, 22)   # combis run from 6:00 until 21:59
 
 
 class CityModel(mesa.Model):
@@ -157,8 +170,10 @@ class CityModel(mesa.Model):
         combis only stop when someone gets on or off),
         False = base scenario (no protocols).
         mode: "sandbox" finishes when every non-combi arrives; "day" runs a 24-hour
-        clock (one step = one minute) and keeps the car count near CARS_BY_HOUR.
-        In day mode, trips and car_routes are ignored.
+        clock (one step = one minute), keeps the cars, motorcycles and pedestrians near
+        CARS_BY_HOUR, MOTORCYCLES_BY_HOUR and PEDESTRIANS_BY_HOUR, and runs the combis
+        only during COMBI_HOURS. In day mode, the random counts and fixed routes of
+        cars, motorcycles and pedestrians are ignored.
         start_hour: hour shown before the first step in day mode (clamped to 0–23).
         """
         if mode not in ("sandbox", "day"):
@@ -226,44 +241,53 @@ class CityModel(mesa.Model):
 
         # One agent per (origin parking, destination parking) pair
         self._can_drive, self._can_walk = {}, {}   # (origin, destination) -> route exists
-        if self.mode == "day":
-            for _ in range(CARS_BY_HOUR[self.start_hour]):
-                self._spawn_car()
-        else:
+        if self.mode == "sandbox":
             for origin, destination in self.make_trips(trips, car_routes, self.can_drive, "car"):
                 try:
                     Car(self, self.parkings[origin], self.parkings[destination])
                 except ValueError as e:
                     if debug_mode:
                         print(e)
-        for origin, destination in self.make_trips(motorcycles, motorcycle_routes,
-                                                   self.can_drive, "motorcycle"):
-            Motorcycle(self, self.parkings[origin], self.parkings[destination])
+            for origin, destination in self.make_trips(motorcycles, motorcycle_routes,
+                                                       self.can_drive, "motorcycle"):
+                Motorcycle(self, self.parkings[origin], self.parkings[destination])
 
-            # Combis: each one runs the bus-stop loop, starting at a different stop
-        loop = list(BUS_STOPS)                     # [1, 2, 3, 4]
-        self.combis = [Combi(self, loop[i:] + loop[:i]) for i in range(min(combis, len(loop)))]
-        self.combi_routes = [combi.route for combi in self.combis]
+        # Combis: each one runs the bus-stop loop, starting at a different stop
+        self.n_combis = min(combis, len(BUS_STOPS))
+        self.combis = []
+        if self.combi_service:
+            self._start_combis()
         self.waiting_at = {n: [] for n in BUS_STOPS}   # stop -> pedestrians waiting there
         self.stop_sidewalks = {n: self.next_to_stop(cell) for n, cell in self.bus_stops.items()}
-        
-        for origin, destination in self.make_trips(pedestrians, pedestrian_routes,
-                                                   self.can_walk, "pedestrian"):
-            CombiPassenger(self, self.parkings[origin], self.parkings[destination])
+
+        if self.mode == "sandbox":
+            for origin, destination in self.make_trips(pedestrians, pedestrian_routes,
+                                                       self.can_walk, "pedestrian"):
+                CombiPassenger(self, self.parkings[origin], self.parkings[destination])
         if isinstance(ambulances, str):
             ambulances = [int(n) for n in ambulances.split(",") if n.strip()]
         self.service_area = self.find_service_area([self.parkings[b] for b in ambulances])
         for base in ambulances:
             Ambulance(self, self.parkings[base], assist_time)
+        if self.mode == "day":
+            self._balance_day_traffic()
 
-    def _cars(self):
-        """Cars only. Motorcycles, ambulances and combis are other classes."""
-        return self.agents_by_type.get(Car, ())
+    def _start_combis(self):
+        loop = list(BUS_STOPS)                     # [1, 2, 3, 4]
+        self.combis = [Combi(self, loop[i:] + loop[:i]) for i in range(self.n_combis)]
 
-    def _spawn_car(self):
-        """One car on a random trip between parkings that have a route."""
-        origin, destination = self.random_trips(1, self.can_drive)[0]
-        Car(self, self.parkings[origin], self.parkings[destination])
+    @property
+    def combi_service(self):
+        """Are the combis running? Always in sandbox, only during COMBI_HOURS in day mode."""
+        if self.mode != "day":
+            return True
+        opens, closes = COMBI_HOURS
+        return opens <= self.hour < closes
+
+    @property
+    def combi_routes(self):
+        """Stop loops pedestrians can plan a ride on (none outside service hours)."""
+        return [combi.route for combi in self.combis] if self.combi_service else []
 
     @property
     def hour(self):
@@ -287,23 +311,43 @@ class CityModel(mesa.Model):
         return CARS_BY_HOUR[self.hour]
 
     def _balance_day_traffic(self):
-        """Drop cars reported last step, keep this step's arrivals, fill up to the target.
+        """For cars, motorcycles and pedestrians: drop the ones reported last step, keep
+        this step's arrivals, and start new random trips up to this hour's target.
 
         An arrival stays for one frame with arrived=True so a viewer can fade it out.
-        Cars still driving are left alone when the target falls; new trips cover a rise.
+        Agents still travelling are left alone when the target falls.
         """
-        for car in list(self._cars()):
-            if getattr(car, "reported_arrival", False):
-                car.remove()
-        driving = 0
-        for car in list(self._cars()):
-            if car.arrived:
-                car.reported_arrival = True
-            else:
-                driving += 1
-        while driving < self.target_cars:
-            self._spawn_car()
-            driving += 1
+        for kind, by_hour, valid in ((Car, CARS_BY_HOUR, self.can_drive),
+                                     (Motorcycle, MOTORCYCLES_BY_HOUR, self.can_drive),
+                                     (CombiPassenger, PEDESTRIANS_BY_HOUR, self.can_walk)):
+            travelling = 0
+            for agent in list(self.agents_by_type.get(kind, ())):
+                if getattr(agent, "reported_arrival", False):
+                    agent.remove()
+                elif agent.arrived:
+                    agent.reported_arrival = True
+                else:
+                    travelling += 1
+            while travelling < by_hour[self.hour]:
+                origin, destination = self.random_trips(1, valid)[0]
+                kind(self, self.parkings[origin], self.parkings[destination])
+                travelling += 1
+
+    def _update_combi_service(self):
+        """Start the combis when service opens. After it closes, each combi takes no new
+        passengers and leaves at the first stop it reaches empty (reported for one
+        frame with arrived=True, like a car)."""
+        if self.combi_service:
+            if not self.combis:
+                self._start_combis()
+            return
+        for combi in list(self.combis):
+            if combi.arrived:
+                combi.remove()
+                self.combis.remove(combi)
+            elif not combi.riders and combi.cell in self.bus_stops.values():
+                combi.arrived = True
+                combi.stop_timer = 0
 
     def make_trips(self, n, routes, valid, kind):
         """The fixed trips in routes (checked first), then n random trips."""
@@ -613,6 +657,7 @@ class CityModel(mesa.Model):
         self.agents.shuffle_do("step")
 
         if self.mode == "day":
+            self._update_combi_service()
             self._balance_day_traffic()
             self.running = True
         elif all(agent.arrived for agent in self.agents if not isinstance(agent, Combi)):
