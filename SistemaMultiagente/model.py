@@ -154,7 +154,9 @@ class CityModel(mesa.Model):
                  communication=True, light_period=10, rng=None, debug_mode : bool = False,
                  motorcycles=0, car_routes="", motorcycle_routes="1-32, 15-4",
                  pedestrian_routes="3-20, 21-9, 30-16",
-                 mode="sandbox", start_hour=7):
+                 mode="sandbox", start_hour=7,
+                 potholes=10, pothole_chance=0.05, rain_pothole_chance=0.4,
+                 rain_chance=0.2, rain_min=10, rain_max=40, breakdown_time=10):
         """
         trips (cars) / motorcycles / pedestrians: number of agents with random origin
         and destination parkings (only pairs with a route between them).
@@ -175,6 +177,11 @@ class CityModel(mesa.Model):
         only during COMBI_HOURS. In day mode, the random counts and fixed routes of
         cars, motorcycles and pedestrians are ignored.
         start_hour: hour shown before the first step in day mode (clamped to 0–23).
+        potholes: number of random road cells that are potholes ("baches"). A car or
+        motorcycle that drives onto one breaks down with pothole_chance (or
+        rain_pothole_chance while it rains) and stays there for breakdown_time steps.
+        rain_chance: chance per dry step that it starts raining, for a random number of
+        steps between rain_min and rain_max.
         """
         if mode not in ("sandbox", "day"):
             raise ValueError("mode must be sandbox or day")
@@ -224,8 +231,21 @@ class CityModel(mesa.Model):
                 self.lights[self.to_xy(col, row)] = green
         self.light_period = light_period
 
+        # Potholes and rain
+        candidates = sorted(set(self.roads) - set(self.lights))
+        self.potholes = set(self.random.sample(candidates, min(int(potholes), len(candidates))))
+        self.pothole_chance = pothole_chance
+        self.rain_pothole_chance = rain_pothole_chance
+        self.rain_chance = rain_chance
+        self.rain_min, self.rain_max = rain_min, max(rain_min, rain_max)
+        self.breakdown_time = breakdown_time
+        self.raining = False
+        self.rain_left = 0
+        self.pothole_hits = 0
+
         # Property layers, used by the visualization to draw the map
-        for name in ("building", "sidewalk", "median", "parking","bus_stop", "green_light", "red_light"):
+        for name in ("building", "sidewalk", "median", "parking", "bus_stop", "green_light",
+                     "red_light", "pothole"):
             self.grid.create_property_layer(name, default_value=0, dtype=int)
         for pos in self.buildings:
             self.grid[pos].building = 1
@@ -237,6 +257,8 @@ class CityModel(mesa.Model):
             cell.parking = 1
         for cell in self.bus_stops.values():
             cell.bus_stop = 1
+        for pos in self.potholes:
+            self.grid[pos].pothole = 1
         self.update_light_layers()
 
         # One agent per (origin parking, destination parking) pair
@@ -424,6 +446,18 @@ class CityModel(mesa.Model):
         for pos, green in self.lights.items():
             self.grid[pos].green_light = int(green)
             self.grid[pos].red_light = int(not green)
+
+    def pothole_risk(self):
+        """Chance that a vehicle breaks down on a pothole right now."""
+        return self.rain_pothole_chance if self.raining else self.pothole_chance
+
+    def _update_rain(self):
+        if self.raining:
+            self.rain_left -= 1
+            self.raining = self.rain_left > 0
+        elif self.random.random() < self.rain_chance:
+            self.raining = True
+            self.rain_left = self.random.randint(self.rain_min, self.rain_max)
 
     def is_red(self, cell):
         return self.lights.get(cell.coordinate) is False
@@ -648,7 +682,9 @@ class CityModel(mesa.Model):
         return None
 
     def step(self):
-        """Switch the lights every light_period steps, move everyone, stop when all arrived."""
+        """Update the rain, switch the lights every light_period steps, move everyone,
+        stop when all arrived."""
+        self._update_rain()
         if self.steps % self.light_period == 0:
             for pos in self.lights:
                 self.lights[pos] = not self.lights[pos]
