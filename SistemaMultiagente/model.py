@@ -6,7 +6,6 @@ from agents import Ambulance, Car, Motorcycle, Pedestrian
 from combi_agent import Combi, CombiPassenger
 import mesa
 
-import math
 from itertools import count
 
 # City map from the PDF: 38 columns x 54 rows, row 1 at the top.
@@ -118,6 +117,8 @@ ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v",
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
 CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
+LANE_CHANGE_COST = 1.5  # a diagonal move; above 1 so vehicles don't weave across lanes
+TURN_COST = 0.3         # extra cost when a vehicle changes its direction of travel
 
 # Day mode: one step is one minute, so the reported minute is 0–59.
 STEPS_PER_HOUR = 60
@@ -447,44 +448,52 @@ class CityModel(mesa.Model):
         return None
 
     def route_a_star(self, start, goal, avoid=()):
+        """Cheapest list of cells from start to goal (start not included), or None.
+
+        Lane changes (diagonal moves) and changes of direction cost extra, so cars
+        keep their lane unless switching pays off. A search state is (cell, last move).
+        """
         counter = count()
-        visited = set()
-        came_from = {start: (start, 0, 0)}  # (parent, g_cost, h_cost)
-        pq = []
-        heapq.heappush(pq, (0, next(counter), start))
+        start_state = (start, None)
+        g = {start_state: 0}
+        came_from = {start_state: None}
+        pq = [(self.get_heuristic(start, goal), 0, next(counter), start_state)]
 
         while pq:
-            f, _, current = heapq.heappop(pq)
-            if current in visited:
-                continue
-            visited.add(current)
-
-            if current == goal:
+            f, _, _, state = heapq.heappop(pq)
+            cell, heading = state
+            if f > g[state] + self.get_heuristic(cell, goal):
+                continue  # stale entry, a cheaper way here was found
+            if cell is goal:
                 path = []
-                while current != start:
-                    path.append(current)
-                    current = came_from[current][0]
+                while came_from[state] is not None:
+                    path.append(state[0])
+                    state = came_from[state]
                 return path[::-1]
 
-            for nxt in current.neighborhood:
-                if nxt in visited or nxt in avoid or not self.can_move(current, nxt, goal):
+            for nxt in cell.neighborhood:
+                if nxt in avoid or not self.can_move(cell, nxt, goal):
                     continue
-
-                new_g = came_from[current][1] + 1
-                if nxt not in came_from or new_g < came_from[nxt][1]:
+                move = (nxt.coordinate[0] - cell.coordinate[0],
+                        nxt.coordinate[1] - cell.coordinate[1])
+                step = LANE_CHANGE_COST if move[0] and move[1] else 1
+                if heading is not None and move != heading:
+                    step += TURN_COST
+                new_state = (nxt, move)
+                new_g = g[state] + step
+                if new_g < g.get(new_state, float("inf")):
+                    g[new_state] = new_g
+                    came_from[new_state] = state
                     h = self.get_heuristic(nxt, goal)
-                    came_from[nxt] = (current, new_g, h)
-                    heapq.heappush(pq, (new_g + h, next(counter), nxt))
+                    heapq.heappush(pq, (new_g + h, h, next(counter), new_state))
 
         return None
 
-
     def get_heuristic(self, cell, goal) -> float:
-        """Get heuristic from cell to goal with Chebyshev distance"""
-        x1, y1 = cell.coordinate
-        x2, y2 = goal.coordinate
-
-        return math.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2)
+        """Octile distance: admissible with straight = 1 and diagonal = LANE_CHANGE_COST."""
+        dx = abs(cell.coordinate[0] - goal.coordinate[0])
+        dy = abs(cell.coordinate[1] - goal.coordinate[1])
+        return max(dx, dy) + (LANE_CHANGE_COST - 1) * min(dx, dy)
 
     def find_service_area(self, bases):
         """Road cells an ambulance can reach from every base and drive back from.

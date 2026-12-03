@@ -47,4 +47,4 @@ def steps():
     return jsonify(running=model.running, frames=frames)
 
 if __name__ == "__main__":
-    app.run(debug=False)
+    app.run(port=5001,debug=False)
