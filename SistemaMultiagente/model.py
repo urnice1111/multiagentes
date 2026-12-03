@@ -119,6 +119,8 @@ OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
 CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
 LANE_CHANGE_COST = 1.5  # a diagonal move; above 1 so vehicles don't weave across lanes
 TURN_COST = 0.3         # extra cost when a vehicle changes its direction of travel
+LANE_SETTLE_STEPS = 2   # straight cells to drive after a lane change before turning
+EARLY_TURN_COST = 3     # extra cost for turning sooner than that
 
 # Day mode: one step is one minute, so the reported minute is 0–59.
 STEPS_PER_HOUR = 60
@@ -451,17 +453,22 @@ class CityModel(mesa.Model):
         """Cheapest list of cells from start to goal (start not included), or None.
 
         Lane changes (diagonal moves) and changes of direction cost extra, so cars
-        keep their lane unless switching pays off. A search state is (cell, last move).
+        keep their lane unless switching pays off, and turning soon after a lane change
+        costs extra, so cars get into the right lane before the corner.
+        A search state is (cell, last move, straight steps since the last lane change).
         """
         counter = count()
-        start_state = (start, None)
+        start_state = (start, None, LANE_SETTLE_STEPS)
         g = {start_state: 0}
         came_from = {start_state: None}
         pq = [(self.get_heuristic(start, goal), 0, next(counter), start_state)]
 
         while pq:
             f, _, _, state = heapq.heappop(pq)
-            cell, heading = state
+            cell, heading, settled = state
+            forward = heading
+            if heading and heading[0] and heading[1]:   # after a lane change, the lane's way
+                forward = MOVES.get(self.roads.get(cell.coordinate))
             if f > g[state] + self.get_heuristic(cell, goal):
                 continue  # stale entry, a cheaper way here was found
             if cell is goal:
@@ -476,10 +483,15 @@ class CityModel(mesa.Model):
                     continue
                 move = (nxt.coordinate[0] - cell.coordinate[0],
                         nxt.coordinate[1] - cell.coordinate[1])
-                step = LANE_CHANGE_COST if move[0] and move[1] else 1
-                if heading is not None and move != heading:
-                    step += TURN_COST
-                new_state = (nxt, move)
+                if move[0] and move[1]:
+                    step, new_settled = LANE_CHANGE_COST, 0
+                else:
+                    step, new_settled = 1, min(settled + 1, LANE_SETTLE_STEPS)
+                    if forward is not None and move != forward:
+                        step += TURN_COST
+                        if settled < LANE_SETTLE_STEPS:
+                            step += EARLY_TURN_COST
+                new_state = (nxt, move, new_settled)
                 new_g = g[state] + step
                 if new_g < g.get(new_state, float("inf")):
                     g[new_state] = new_g
