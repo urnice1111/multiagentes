@@ -105,12 +105,25 @@ TRAFFIC_LIGHTS = [
     ([(31, 49), (32, 49), (33, 49)], True),
 ]
 
-# Bus stops for the combis: stop number -> (column, row), on the curb lane.
+
+# Bus stops for the combis: stop number -> (column, row), on the curb lane of a one-way street.
 BUS_STOPS = {
-    1: (27, 8),
+    1: (27, 8),     # east avenue, going down
     2: (27, 33),
-    3: (33, 41),
+    3: (33, 41),    # east avenue, going up
     4: (33, 15),
+    5: (10, 40),    # west avenue, going up
+    6: (10, 26),
+    7: (10, 10),
+    8: (16, 22),    # centre street, going east
+    9: (22, 19),    # centre street, going west
+}
+
+# Combi lines: name -> stops in the order the combis visit them (each one is a loop).
+COMBI_ROUTES = {
+    "Oriente": [1, 2, 3, 4],
+    "Poniente": [5, 6, 7],
+    "Centro": [8, 2, 3, 4, 9],
 }
 
 ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v", "*": "<>^v"}
@@ -165,7 +178,7 @@ class CityModel(mesa.Model):
         "1-23, 14-33". One agent per pair; they are created before the random ones.
         Motorcycles can ride between the lanes on roads with parallel lanes.
         ambulances: base parking of each ambulance, e.g. "27, 11".
-        combis: number of combis running the bus-stop loop (max one per stop).
+        combis: number of combis, shared in turns among the lines in COMBI_ROUTES (max 9).
         emergency_chance: chance per step that a walking pedestrian has an emergency.
         assist_time: steps an ambulance spends assisting a pedestrian.
         communication: True = proposed scenario (cars yield to ambulances when asked,
@@ -274,7 +287,7 @@ class CityModel(mesa.Model):
                                                        self.can_drive, "motorcycle"):
                 Motorcycle(self, self.parkings[origin], self.parkings[destination])
 
-        # Combis: each one runs the bus-stop loop, starting at a different stop
+        # Combis: shared in turns among the lines, each starting at a different stop
         self.n_combis = min(combis, len(BUS_STOPS))
         self.combis = []
         if self.combi_service:
@@ -295,8 +308,18 @@ class CityModel(mesa.Model):
             self._balance_day_traffic()
 
     def _start_combis(self):
-        loop = list(BUS_STOPS)                     # [1, 2, 3, 4]
-        self.combis = [Combi(self, loop[i:] + loop[:i]) for i in range(self.n_combis)]
+        self.combis = []
+        used_stops = set()
+        lines = list(COMBI_ROUTES.items())
+        for i in range(self.n_combis):
+            name, route = lines[i % len(lines)]
+            # start at a stop of the line where no other combi starts
+            free = [k for k in range(len(route)) if route[k] not in used_stops]
+            if not free:
+                continue
+            k = free[0]
+            used_stops.add(route[k])
+            self.combis.append(Combi(self, route[k:] + route[:k], line=name))
 
     @property
     def combi_service(self):
