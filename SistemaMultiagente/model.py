@@ -6,7 +6,6 @@ from agents import Ambulance, Car, Motorcycle, Pedestrian
 from combi_agent import Combi, CombiPassenger
 import mesa
 
-import math
 from itertools import count
 
 # City map from the PDF: 38 columns x 54 rows, row 1 at the top.
@@ -111,7 +110,7 @@ TRAFFIC_LIGHTS = [
 BUS_STOPS = {
     1: (27, 8),     # east avenue, going down
     2: (27, 33),
-    3: (33, 40),    # east avenue, going up
+    3: (33, 41),    # east avenue, going up
     4: (33, 15),
     5: (10, 40),    # west avenue, going up
     6: (10, 26),
@@ -131,6 +130,33 @@ ROAD_DIRECTIONS = {"^": "^", "v": "v", ">": ">", "<": "<", "-": "<>", "|": "^v",
 MOVES = {"^": (0, 1), "v": (0, -1), ">": (1, 0), "<": (-1, 0)}
 OPPOSITE = {"^": "v", "v": "^", ">": "<", "<": ">"}
 CROSSING_COST = 5  # a pedestrian step on the road costs this many sidewalk steps
+LANE_CHANGE_COST = 1.5  # a diagonal move; above 1 so vehicles don't weave across lanes
+TURN_COST = 0.3         # extra cost when a vehicle changes its direction of travel
+LANE_SETTLE_STEPS = 2   # straight cells to drive after a lane change before turning
+EARLY_TURN_COST = 3     # extra cost for turning sooner than that
+
+# Day mode: one step is one minute, so the reported minute is 0–59.
+STEPS_PER_HOUR = 60
+# Desired number of driving cars at each hour. Rush hour is 7:00 and 17:00.
+CARS_BY_HOUR = (
+    4, 2, 2, 2, 2, 6,          # 0–5
+    14, 28, 22, 16, 14, 14,    # 6–11
+    16, 14, 14, 16, 22, 28,    # 12–17
+    18, 12, 8, 6, 4, 4,        # 18–23
+)
+MOTORCYCLES_BY_HOUR = (
+    2, 1, 1, 1, 1, 2,          # 0–5
+    4, 8, 6, 4, 4, 4,          # 6–11
+    5, 4, 4, 5, 6, 8,          # 12–17
+    6, 4, 3, 3, 2, 2,          # 18–23
+)
+PEDESTRIANS_BY_HOUR = (
+    2, 1, 1, 1, 1, 2,          # 0–5
+    6, 12, 10, 8, 8, 10,       # 6–11
+    12, 10, 8, 8, 10, 12,      # 12–17
+    10, 8, 6, 4, 3, 2,         # 18–23
+)
+COMBI_HOURS = (6, 22)   # combis run from 6:00 until 21:59
 
 
 class CityModel(mesa.Model):
@@ -140,7 +166,10 @@ class CityModel(mesa.Model):
                  ambulances="27", combis=2, emergency_chance=0.02, assist_time=5,
                  communication=True, light_period=10, rng=None, debug_mode : bool = False,
                  motorcycles=0, car_routes="", motorcycle_routes="1-32, 15-4",
-                 pedestrian_routes="3-20, 21-9, 30-16"):
+                 pedestrian_routes="3-20, 21-9, 30-16",
+                 mode="sandbox", start_hour=7,
+                 potholes=10, pothole_chance=0.05, rain_pothole_chance=0.4,
+                 rain_chance=0.2, rain_min=10, rain_max=40, breakdown_time=10):
         """
         trips (cars) / motorcycles / pedestrians: number of agents with random origin
         and destination parkings (only pairs with a route between them).
@@ -155,8 +184,23 @@ class CityModel(mesa.Model):
         communication: True = proposed scenario (cars yield to ambulances when asked,
         combis only stop when someone gets on or off),
         False = base scenario (no protocols).
-    """
+        mode: "sandbox" finishes when every non-combi arrives; "day" runs a 24-hour
+        clock (one step = one minute), keeps the cars, motorcycles and pedestrians near
+        CARS_BY_HOUR, MOTORCYCLES_BY_HOUR and PEDESTRIANS_BY_HOUR, and runs the combis
+        only during COMBI_HOURS. In day mode, the random counts and fixed routes of
+        cars, motorcycles and pedestrians are ignored.
+        start_hour: hour shown before the first step in day mode (clamped to 0–23).
+        potholes: number of random road cells that are potholes ("baches"). A car or
+        motorcycle that drives onto one breaks down with pothole_chance (or
+        rain_pothole_chance while it rains) and stays there for breakdown_time steps.
+        rain_chance: chance per dry step that it starts raining, for a random number of
+        steps between rain_min and rain_max.
+        """
+        if mode not in ("sandbox", "day"):
+            raise ValueError("mode must be sandbox or day")
         super().__init__(rng=rng)
+        self.mode = mode
+        self.start_hour = max(0, min(23, int(start_hour)))
         self.emergency_chance = emergency_chance
         self.communication = communication
         self.messages = []            # (step, sender, receiver, message), for debugging/reports
@@ -200,8 +244,21 @@ class CityModel(mesa.Model):
                 self.lights[self.to_xy(col, row)] = green
         self.light_period = light_period
 
+        # Potholes and rain
+        candidates = sorted(set(self.roads) - set(self.lights))
+        self.potholes = set(self.random.sample(candidates, min(int(potholes), len(candidates))))
+        self.pothole_chance = pothole_chance
+        self.rain_pothole_chance = rain_pothole_chance
+        self.rain_chance = rain_chance
+        self.rain_min, self.rain_max = rain_min, max(rain_min, rain_max)
+        self.breakdown_time = breakdown_time
+        self.raining = False
+        self.rain_left = 0
+        self.pothole_hits = 0
+
         # Property layers, used by the visualization to draw the map
-        for name in ("building", "sidewalk", "median", "parking","bus_stop", "green_light", "red_light"):
+        for name in ("building", "sidewalk", "median", "parking", "bus_stop", "green_light",
+                     "red_light", "pothole"):
             self.grid.create_property_layer(name, default_value=0, dtype=int)
         for pos in self.buildings:
             self.grid[pos].building = 1
@@ -213,25 +270,48 @@ class CityModel(mesa.Model):
             cell.parking = 1
         for cell in self.bus_stops.values():
             cell.bus_stop = 1
+        for pos in self.potholes:
+            self.grid[pos].pothole = 1
         self.update_light_layers()
 
         # One agent per (origin parking, destination parking) pair
         self._can_drive, self._can_walk = {}, {}   # (origin, destination) -> route exists
-        for origin, destination in self.make_trips(trips, car_routes, self.can_drive, "car"):
-            try:
-                Car(self, self.parkings[origin], self.parkings[destination])
-            except ValueError as e:
-                if debug_mode:
-                    print(e)
-        for origin, destination in self.make_trips(motorcycles, motorcycle_routes,
-                                                   self.can_drive, "motorcycle"):
-            Motorcycle(self, self.parkings[origin], self.parkings[destination])
+        if self.mode == "sandbox":
+            for origin, destination in self.make_trips(trips, car_routes, self.can_drive, "car"):
+                try:
+                    Car(self, self.parkings[origin], self.parkings[destination])
+                except ValueError as e:
+                    if debug_mode:
+                        print(e)
+            for origin, destination in self.make_trips(motorcycles, motorcycle_routes,
+                                                       self.can_drive, "motorcycle"):
+                Motorcycle(self, self.parkings[origin], self.parkings[destination])
 
-        # Combis: each one runs the bus-stop loop, starting at a different stop
+        # Combis: shared in turns among the lines, each starting at a different stop
+        self.n_combis = min(combis, len(BUS_STOPS))
+        self.combis = []
+        if self.combi_service:
+            self._start_combis()
+        self.waiting_at = {n: [] for n in BUS_STOPS}   # stop -> pedestrians waiting there
+        self.stop_sidewalks = {n: self.next_to_stop(cell) for n, cell in self.bus_stops.items()}
+
+        if self.mode == "sandbox":
+            for origin, destination in self.make_trips(pedestrians, pedestrian_routes,
+                                                       self.can_walk, "pedestrian"):
+                CombiPassenger(self, self.parkings[origin], self.parkings[destination])
+        if isinstance(ambulances, str):
+            ambulances = [int(n) for n in ambulances.split(",") if n.strip()]
+        self.service_area = self.find_service_area([self.parkings[b] for b in ambulances])
+        for base in ambulances:
+            Ambulance(self, self.parkings[base], assist_time)
+        if self.mode == "day":
+            self._balance_day_traffic()
+
+    def _start_combis(self):
         self.combis = []
         used_stops = set()
         lines = list(COMBI_ROUTES.items())
-        for i in range(combis):
+        for i in range(self.n_combis):
             name, route = lines[i % len(lines)]
             # start at a stop of the line where no other combi starts
             free = [k for k in range(len(route)) if route[k] not in used_stops]
@@ -240,18 +320,79 @@ class CityModel(mesa.Model):
             k = free[0]
             used_stops.add(route[k])
             self.combis.append(Combi(self, route[k:] + route[:k], line=name))
-        self.combi_routes = [combi.route for combi in self.combis]
-        self.waiting_at = {n: [] for n in BUS_STOPS}   # stop -> pedestrians waiting there
-        self.stop_sidewalks = {n: self.next_to_stop(cell) for n, cell in self.bus_stops.items()}
-        
-        for origin, destination in self.make_trips(pedestrians, pedestrian_routes,
-                                                   self.can_walk, "pedestrian"):
-            CombiPassenger(self, self.parkings[origin], self.parkings[destination])
-        if isinstance(ambulances, str):
-            ambulances = [int(n) for n in ambulances.split(",") if n.strip()]
-        self.service_area = self.find_service_area([self.parkings[b] for b in ambulances])
-        for base in ambulances:
-            Ambulance(self, self.parkings[base], assist_time)
+
+    @property
+    def combi_service(self):
+        """Are the combis running? Always in sandbox, only during COMBI_HOURS in day mode."""
+        if self.mode != "day":
+            return True
+        opens, closes = COMBI_HOURS
+        return opens <= self.hour < closes
+
+    @property
+    def combi_routes(self):
+        """Stop loops pedestrians can plan a ride on (none outside service hours)."""
+        return [combi.route for combi in self.combis] if self.combi_service else []
+
+    @property
+    def hour(self):
+        """0–23 in day mode, -1 in sandbox (so 0 is not read as midnight)."""
+        if self.mode != "day":
+            return -1
+        return (self.start_hour + self.steps // STEPS_PER_HOUR) % 24
+
+    @property
+    def minute(self):
+        """0–59 in day mode, -1 in sandbox."""
+        if self.mode != "day":
+            return -1
+        return self.steps % STEPS_PER_HOUR
+
+    @property
+    def target_cars(self):
+        """Driving cars wanted at this hour, or -1 in sandbox."""
+        if self.mode != "day":
+            return -1
+        return CARS_BY_HOUR[self.hour]
+
+    def _balance_day_traffic(self):
+        """For cars, motorcycles and pedestrians: drop the ones reported last step, keep
+        this step's arrivals, and start new random trips up to this hour's target.
+
+        An arrival stays for one frame with arrived=True so a viewer can fade it out.
+        Agents still travelling are left alone when the target falls.
+        """
+        for kind, by_hour, valid in ((Car, CARS_BY_HOUR, self.can_drive),
+                                     (Motorcycle, MOTORCYCLES_BY_HOUR, self.can_drive),
+                                     (CombiPassenger, PEDESTRIANS_BY_HOUR, self.can_walk)):
+            travelling = 0
+            for agent in list(self.agents_by_type.get(kind, ())):
+                if getattr(agent, "reported_arrival", False):
+                    agent.remove()
+                elif agent.arrived:
+                    agent.reported_arrival = True
+                else:
+                    travelling += 1
+            while travelling < by_hour[self.hour]:
+                origin, destination = self.random_trips(1, valid)[0]
+                kind(self, self.parkings[origin], self.parkings[destination])
+                travelling += 1
+
+    def _update_combi_service(self):
+        """Start the combis when service opens. After it closes, each combi takes no new
+        passengers and leaves at the first stop it reaches empty (reported for one
+        frame with arrived=True, like a car)."""
+        if self.combi_service:
+            if not self.combis:
+                self._start_combis()
+            return
+        for combi in list(self.combis):
+            if combi.arrived:
+                combi.remove()
+                self.combis.remove(combi)
+            elif not combi.riders and combi.cell in self.bus_stops.values():
+                combi.arrived = True
+                combi.stop_timer = 0
 
     def make_trips(self, n, routes, valid, kind):
         """The fixed trips in routes (checked first), then n random trips."""
@@ -329,6 +470,18 @@ class CityModel(mesa.Model):
             self.grid[pos].green_light = int(green)
             self.grid[pos].red_light = int(not green)
 
+    def pothole_risk(self):
+        """Chance that a vehicle breaks down on a pothole right now."""
+        return self.rain_pothole_chance if self.raining else self.pothole_chance
+
+    def _update_rain(self):
+        if self.raining:
+            self.rain_left -= 1
+            self.raining = self.rain_left > 0
+        elif self.random.random() < self.rain_chance:
+            self.raining = True
+            self.rain_left = self.random.randint(self.rain_min, self.rain_max)
+
     def is_red(self, cell):
         return self.lights.get(cell.coordinate) is False
 
@@ -398,44 +551,62 @@ class CityModel(mesa.Model):
         return None
 
     def route_a_star(self, start, goal, avoid=()):
+        """Cheapest list of cells from start to goal (start not included), or None.
+
+        Lane changes (diagonal moves) and changes of direction cost extra, so cars
+        keep their lane unless switching pays off, and turning soon after a lane change
+        costs extra, so cars get into the right lane before the corner.
+        A search state is (cell, last move, straight steps since the last lane change).
+        """
         counter = count()
-        visited = set()
-        came_from = {start: (start, 0, 0)}  # (parent, g_cost, h_cost)
-        pq = []
-        heapq.heappush(pq, (0, next(counter), start))
+        start_state = (start, None, LANE_SETTLE_STEPS)
+        g = {start_state: 0}
+        came_from = {start_state: None}
+        pq = [(self.get_heuristic(start, goal), 0, next(counter), start_state)]
 
         while pq:
-            f, _, current = heapq.heappop(pq)
-            if current in visited:
-                continue
-            visited.add(current)
-
-            if current == goal:
+            f, _, _, state = heapq.heappop(pq)
+            cell, heading, settled = state
+            forward = heading
+            if heading and heading[0] and heading[1]:   # after a lane change, the lane's way
+                forward = MOVES.get(self.roads.get(cell.coordinate))
+            if f > g[state] + self.get_heuristic(cell, goal):
+                continue  # stale entry, a cheaper way here was found
+            if cell is goal:
                 path = []
-                while current != start:
-                    path.append(current)
-                    current = came_from[current][0]
+                while came_from[state] is not None:
+                    path.append(state[0])
+                    state = came_from[state]
                 return path[::-1]
 
-            for nxt in current.neighborhood:
-                if nxt in visited or nxt in avoid or not self.can_move(current, nxt, goal):
+            for nxt in cell.neighborhood:
+                if nxt in avoid or not self.can_move(cell, nxt, goal):
                     continue
-
-                new_g = came_from[current][1] + 1
-                if nxt not in came_from or new_g < came_from[nxt][1]:
+                move = (nxt.coordinate[0] - cell.coordinate[0],
+                        nxt.coordinate[1] - cell.coordinate[1])
+                if move[0] and move[1]:
+                    step, new_settled = LANE_CHANGE_COST, 0
+                else:
+                    step, new_settled = 1, min(settled + 1, LANE_SETTLE_STEPS)
+                    if forward is not None and move != forward:
+                        step += TURN_COST
+                        if settled < LANE_SETTLE_STEPS:
+                            step += EARLY_TURN_COST
+                new_state = (nxt, move, new_settled)
+                new_g = g[state] + step
+                if new_g < g.get(new_state, float("inf")):
+                    g[new_state] = new_g
+                    came_from[new_state] = state
                     h = self.get_heuristic(nxt, goal)
-                    came_from[nxt] = (current, new_g, h)
-                    heapq.heappush(pq, (new_g + h, next(counter), nxt))
+                    heapq.heappush(pq, (new_g + h, h, next(counter), new_state))
 
         return None
 
-
-    def get_heuristic(self, cell, goal) -> int:
-        """Get heuristic from cell to goal with Chebyshev distance"""
-        x1, y1 = cell.coordinate
-        x2, y2 = goal.coordinate
-
-        return max(abs(x2 - x1), abs(y2 - y1))
+    def get_heuristic(self, cell, goal) -> float:
+        """Octile distance: admissible with straight = 1 and diagonal = LANE_CHANGE_COST."""
+        dx = abs(cell.coordinate[0] - goal.coordinate[0])
+        dy = abs(cell.coordinate[1] - goal.coordinate[1])
+        return max(dx, dy) + (LANE_CHANGE_COST - 1) * min(dx, dy)
 
     def find_service_area(self, bases):
         """Road cells an ambulance can reach from every base and drive back from.
@@ -467,7 +638,7 @@ class CityModel(mesa.Model):
             exits = [n for n in base.neighborhood if self.is_road(n)]
             entries = [n for n in exits if self.can_move(n, base, goal=base)]
             cells = reach(exits, forward) & reach(entries, backward)
-            round_trip = any(self.route(base, other) and self.route(other, base)
+            round_trip = any(self.route_a_star(base, other) and self.route_a_star(other, base)
                              for other in self.parking_cells if other is not base)
             if not round_trip:
                 number = {c: n for n, c in self.parkings.items()}[base]
@@ -534,7 +705,9 @@ class CityModel(mesa.Model):
         return None
 
     def step(self):
-        """Switch the lights every light_period steps, move everyone, stop when all arrived."""
+        """Update the rain, switch the lights every light_period steps, move everyone,
+        stop when all arrived."""
+        self._update_rain()
         if self.steps % self.light_period == 0:
             for pos in self.lights:
                 self.lights[pos] = not self.lights[pos]
@@ -542,5 +715,9 @@ class CityModel(mesa.Model):
 
         self.agents.shuffle_do("step")
 
-        if all(agent.arrived for agent in self.agents if not isinstance(agent, Combi)):
+        if self.mode == "day":
+            self._update_combi_service()
+            self._balance_day_traffic()
+            self.running = True
+        elif all(agent.arrived for agent in self.agents if not isinstance(agent, Combi)):
             self.running = False
