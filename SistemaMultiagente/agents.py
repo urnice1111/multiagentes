@@ -7,6 +7,7 @@ class Car(CellAgent):
     """Drives from its parking to its destination parking, following the model's route."""
 
     pothole_immune = False
+    staggered = True        # leaves its parking only when the model lets it (see departures)
 
     def __init__(self, model, cell, destination, patience=3):
         path = model.route_a_star(cell,destination)
@@ -24,6 +25,7 @@ class Car(CellAgent):
         self.moves = 0
         self.pulled_over = 0          # steps left waiting aside after yielding to an ambulance
         self.broken_down = 0          # steps left stopped after hitting a pothole
+        self.stalled = 0              # steps in a row without moving
 
         self.path = path
         self.arrived = not self.path
@@ -40,25 +42,71 @@ class Car(CellAgent):
             return
 
         nxt = self.path[0]
+        model = self.model
+
+        # Staggered departures: only a few cars leave their parkings each step
+        leaving = self.staggered and self.moves == 0 and self.cell in model.parking_cells
+        if leaving and model.departures_left <= 0:
+            return
 
         if self.must_stop_at(nxt):
             return
 
-        # Another car ahead, one coming at us on a one-lane street: wait, then reroute
-        if self.is_occupied(nxt) or self.oncoming_car():
+        # Another car ahead, one coming at us on a one-lane street, or a junction we
+        # could not get out of ("don't block the box"): wait, then reroute
+        if self.is_occupied(nxt) or self.oncoming_car() or self.would_block_junction(nxt):
             self.waiting += 1
-            if self.waiting >= self.patience + self.random.randint(0, 2):
-                self.reroute(avoid={nxt})
+            self.stalled += 1
+            if self.back_off_head_on(nxt):      # face to face: one of the two backs off
+                return
+            if self.stalled >= model.unstick_after: # gridlock: try any other way
+                self.reroute(avoid = set(self.path[:2]))
+                self.stalled = 0
+            elif self.waiting >= self.patience + self.random.randint(0, 2):
+                self.reroute(avoid = {nxt})
             return
 
+        if leaving:
+            model.departures_left -= 1
         self.waiting = 0
+        self.stalled = 0
         self.cell = nxt
+
         self.path.pop(0)
         self.moves += 1
         if not self.path:
             self.on_arrival()
         else:
             self.check_pothole()
+
+    def back_off_head_on(self, nxt):
+        """Two cars face to face, each wanting the other's cell: the one with the higher
+        id moves to a free cell beside or behind it and plans again from there."""
+        model = self.model
+        other = next((a for a in nxt.agents if isinstance(a, Car) and a is not self), None)
+        if (other is None or not other.path or other.path[0] is not self.cell
+                or self.unique_id < other.unique_id or self.cell in model.parking_cells):
+            return False
+        for cell in self.cell.neighborhood:
+            if (cell is nxt or not model.is_road(cell) or self.is_occupied(cell)
+                    or not model.can_move(self.cell, cell)):
+                continue
+            path = model.route_a_star(cell, self.destination)
+            if path is not None:
+                self.cell, self.path = cell, path
+                self.waiting = self.stalled = 0
+                return True
+        return False
+
+    def would_block_junction(self, nxt):
+        """Don't block the box: don't drive into a junction if the cell after it is taken,
+        so we would have to stop in the middle of it. Already inside one: go on."""
+        model = self.model
+        if not model.keep_junctions_clear or nxt not in model.junctions:
+            return False
+        if self.cell in model.junctions or len(self.path) < 2:
+            return False
+        return self.is_occupied(self.path[1])
 
     def check_pothole(self):
         """On a pothole, maybe break down and stay here for the model's breakdown_time."""
@@ -305,6 +353,7 @@ class Ambulance(Car):
     """
 
     pothole_immune = True
+    staggered = False       # leaves its base as soon as it is called
 
     def __init__(self, model, base, assist_time=5):
         super().__init__(model, base, base)
