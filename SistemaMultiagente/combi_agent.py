@@ -4,6 +4,8 @@ from agents import Car, Pedestrian
 class Combi(Car):
     """Public transport: drives around a loop of bus stops, picking up and dropping off passengers."""
 
+    pothole_immune = True
+
     def __init__(self, model, route, capacity = 12, stop_time = 3, patience = 3):
         """route: bus stop numbers in the order of the combi visits them, e.g. [1, 2, 3, 4]."""
         start = model.bus_stops[route[0]]
@@ -48,7 +50,8 @@ class Combi(Car):
         if any(rider.alight_stop == stop for rider in self.riders):
             return True
         free_seats = self.capacity - len(self.riders)
-        return free_seats > 0 and any(self.serves(p) for p in self.model.waiting_at[stop])
+        return (self.model.combi_service and free_seats > 0
+                and any(self.serves(p) for p in self.model.waiting_at[stop]))
 
     def serves(self, passenger):
         """Does this combi go from the passenger's stop to the stop where they get off?"""
@@ -61,6 +64,8 @@ class Combi(Car):
             self.transported += 1
             self.model.send(self, rider, "your stop")
             rider.get_off()
+        if not self.model.combi_service:
+            return
         for passenger in list(self.model.waiting_at[stop]):
             if not self.serves(passenger):
                 continue
@@ -122,7 +127,7 @@ class CombiPassenger(Pedestrian):
             return                  # the combi moves us
         if self.state == "waiting_combi":
             self.waited += 1
-            if self.waited > self.max_wait:
+            if self.waited > self.max_wait or not self.model.combi_service:
                 self.give_up_waiting()
             return
         if self.path or self.arrived:

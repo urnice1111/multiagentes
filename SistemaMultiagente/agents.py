@@ -6,7 +6,7 @@ ONE_LANE_TWO_WAY = ("<>", "^v")
 class Car(CellAgent):
     """Drives from its parking to its destination parking, following the model's route."""
 
-    
+    pothole_immune = False
 
     def __init__(self, model, cell, destination, patience=3):
         path = model.route_a_star(cell,destination)
@@ -23,6 +23,7 @@ class Car(CellAgent):
         self.waiting = 0
         self.moves = 0
         self.pulled_over = 0          # steps left waiting aside after yielding to an ambulance
+        self.broken_down = 0          # steps left stopped after hitting a pothole
 
         self.path = path
         self.arrived = not self.path
@@ -33,6 +34,9 @@ class Car(CellAgent):
             return
         if self.pulled_over > 0:      # stay aside while the ambulance goes by
             self.pulled_over -= 1
+            return
+        if self.broken_down > 0:      # stuck on the pothole
+            self.broken_down -= 1
             return
 
         nxt = self.path[0]
@@ -53,6 +57,16 @@ class Car(CellAgent):
         self.moves += 1
         if not self.path:
             self.on_arrival()
+        else:
+            self.check_pothole()
+
+    def check_pothole(self):
+        """On a pothole, maybe break down and stay here for the model's breakdown_time."""
+        model = self.model
+        if (not self.pothole_immune and self.cell.coordinate in model.potholes
+                and self.random.random() < model.pothole_risk()):
+            self.broken_down = model.breakdown_time
+            model.pothole_hits += 1
 
     def must_stop_at(self, cell):
         """Red light: don't drive into it (a car already on a light cell may go on)."""
@@ -289,6 +303,8 @@ class Ambulance(Car):
     On a mission it may cross red lights (it still never drives into an occupied
     cell) and, in the proposed scenario, asks the cars ahead for the right of way.
     """
+
+    pothole_immune = True
 
     def __init__(self, model, base, assist_time=5):
         super().__init__(model, base, base)

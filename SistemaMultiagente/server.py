@@ -28,13 +28,22 @@ def frame(m : CityModel) -> dict:
         "hour": m.hour,
         "minute": m.minute,
         "target_cars": m.target_cars,
-        "cars": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type.get(Car, [])],
+
+        "raining": m.raining,
+        "rain_left": m.rain_left,
+        "potholes": [{"x": x, "y": y} for x, y in sorted(m.potholes)],
+        "cars": [xy(a) | {"arrived": a.arrived, "broken": a.broken_down > 0}
+                 for a in m.agents_by_type[Car]],
         "pedestrians": [xy(a) | {"state": a.state, "arrived": a.arrived}
                         for a in m.agents.select(agent_type=Pedestrian)],
-        "ambulances": [xy(a) | {"state": a.state} for a in m.agents_by_type.get(Ambulance, [])],
-        "motorcycles": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type.get(Motorcycle, [])],
-        "combis": [xy(a) | {"passengers": len(a.riders), "stopped": a.stop_timer > 0}
+        "ambulances": [xy(a) | {"state": a.state} for a in m.agents_by_type[Ambulance]],
+        "motorcycles": [xy(a) | {"arrived": a.arrived, "broken": a.broken_down > 0}
+                        for a in m.agents_by_type[Motorcycle]],
+        "combis": [xy(a) | {"passengers": len(a.riders), "stopped": a.stop_timer > 0,
+                            "arrived": a.arrived}
+
             for a in m.combis],
+        "combi_service": m.combi_service,
         "lights": [{"x": x, "y": y, "green": g} for (x, y), g in m.lights.items()],
     }
 
@@ -151,4 +160,4 @@ def steps():
     return jsonify(running=model.running, frames=frames)
 
 if __name__ == "__main__":
-    app.run(debug=False)
+    app.run(port=5001,debug=False)
