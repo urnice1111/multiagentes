@@ -63,6 +63,9 @@ public static class MapaCiudad
 
     static Dictionary<Vector2Int, Vector3> carriles;
 
+    public static int Columnas => Filas[0].Length;
+    public static int Renglones => Filas.Length;
+
     public static bool Carril(Vector2Int celda, out Vector3 direccion)
     {
         if (carriles == null) Cargar();

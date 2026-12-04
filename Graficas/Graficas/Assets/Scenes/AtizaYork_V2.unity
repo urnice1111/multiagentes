@@ -118118,10 +118118,19 @@ MonoBehaviour:
   urlServidor: http://127.0.0.1:5001
   stepsPerRequest: 10
   modo: 0
-  horaInicio: 18
+  horaInicio: 7
   mostrarReloj: 1
+  lluviaPrefab: {fileID: 3679222670642666620, guid: 2e8adc947f0d4764298eed2abb1fa5d2, type: 3}
+  alturaLluvia: 14
+  bacheTemplate: {fileID: -6689036041284674117, guid: 42e9e2f57d15d094cade20e280ac4f26, type: 3}
+  alturaBache: 0.004
+  aplanadoBache: 0.3
+  coberturaBache: 1
+  brilloBache: 0.3
+  hundirBache: 0.5
   secondsPerStep: 0.5
-  tiempoCaminarAmbulancia: 1.2
+  enfermeroTemplate: {fileID: 0}
+  velocidadEnfermero: 0.9
   carHeight: 0
   sidewalkHeight: 0.1
   turnSmoothing: 0.25
@@ -191588,79 +191597,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2774220344278030320, guid: d4f863e799fed40f483339d5c7ebf662, type: 3}
   m_PrefabInstance: {fileID: 1321488975}
   m_PrefabAsset: {fileID: 0}
---- !u!1001 &1321661120
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: -746079447478585731, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_Name
-      value: helicarrier
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 7.07
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 7.07
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalScale.z
-      value: 7.07
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 10.902094
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 12.07
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 14.98
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 172901596975893659, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
-      propertyPath: m_ConstrainProportionsScale
-      value: 1
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: -4161369568681901532, guid: e1db63c73b1f74268bbf4a6badb5a252, type: 3}
 --- !u!1 &1321706086
 GameObject:
   m_ObjectHideFlags: 0
@@ -249423,6 +249359,7 @@ MonoBehaviour:
   intensidadLuna: 0.08
   colorLuna: {r: 0.55, g: 0.6, b: 1, a: 1}
   ambienteNoche: 0.3
+  brilloEdificiosNoche: 0.6
   bloomNoche: 1.4
   bloomDia: 0.1
   umbralBloom: 1
@@ -249437,7 +249374,7 @@ MonoBehaviour:
     hora: 18
   - cielo: {fileID: 2100000, guid: 369b9ebe3a62b904dbc19bd332b44086, type: 2}
     hora: 21
-  horasTransicion: 1.5
+  horasTransicion: 2
 --- !u!1 &1771379244
 GameObject:
   m_ObjectHideFlags: 0
@@ -304242,4 +304179,3 @@ SceneRoots:
   - {fileID: 1334058639}
   - {fileID: 676350314}
   - {fileID: 1748867134}
-  - {fileID: 1321661120}
