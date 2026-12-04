@@ -169,7 +169,9 @@ class CityModel(mesa.Model):
                  pedestrian_routes="3-20, 21-9, 30-16",
                  mode="sandbox", start_hour=7,
                  potholes=10, pothole_chance=0.05, rain_pothole_chance=0.4,
-                 rain_chance=0.2, rain_min=10, rain_max=40, breakdown_time=10):
+                 rain_chance=0.2, rain_min=10, rain_max=40, breakdown_time=10,
+                 departures_per_step = 10, max_on_road = 0.25, keep_junctions_clear = True,
+                 unstick_after = 30):
         """
         trips (cars) / motorcycles / pedestrians: number of agents with random origin
         and destination parkings (only pairs with a route between them).
@@ -199,6 +201,12 @@ class CityModel(mesa.Model):
         if mode not in ("sandbox", "day"):
             raise ValueError("mode must be sandbox or day")
         super().__init__(rng=rng)
+        # Anti-gridlock rule (set departures_per_step = 0 for no limit)
+        self.departures_per_step = departures_per_step
+        self.departures_left = departures_per_step or float("inf")
+        self.max_on_road = max_on_road  # share of road cells that may hold cars
+        self.keep_junctions_clear = keep_junctions_clear
+        self.unstick_after = unstick_after if unstick_after else float("inf")
         self.mode = mode
         self.start_hour = max(0, min(23, int(start_hour)))
         self.emergency_chance = emergency_chance
@@ -236,6 +244,16 @@ class CityModel(mesa.Model):
             if any(n.coordinate in self.roads for n in self.grid[pos].connections.values())
         }
         self.walkable = self.sidewalks | self.medians | {c.coordinate for c in self.parking_cells}
+
+        # Junctions: road cells where horizontal and vertical traffic meet
+        self.junctions = set()
+        for pos, dirs in self.roads.items():
+            cell = self.grid[pos]
+            around = dirs + "".join(self.roads.get(n.coordinate, "")
+                                    for n in (cell.connections.get(o) for o in MOVES.values())
+                                    if n is not None)
+            if any(d in around for d in "<>") and any(d in around for d in "^v"):
+                self.junctions.add(cell)
 
         # Traffic lights: (x, y) -> True if green
         self.lights = {}
@@ -739,6 +757,12 @@ class CityModel(mesa.Model):
         """Update the rain, switch the lights every light_period steps, move everyone,
         stop when all arrived."""
         self._update_rain()
+        self.departures_left = self.departures_per_step or float("inf")
+        if self.max_on_road:        # metering: no new departures while the streets are full
+            on_road = sum(1 for a in self.agents if isinstance(a, Car) and not a.arrived
+                          and a.cell not in self.parking_cells)
+            room = int(self.max_on_road * len(self.roads)) - on_road
+            self.departures_left = max(0, min(self.departures_left, room))
         if self.steps % self.light_period == 0:
             for pos in self.lights:
                 self.lights[pos] = not self.lights[pos]
