@@ -25,6 +25,8 @@ class CityRenderer(SpaceRenderer):
         draw_lane_dividers(self.canvas)
         return result
 
+LINE_COLORS = {"Oriente": "mediumseagreen", "Poniente": "darkorange", "Centro": "royalblue"}
+
 def agent_portrayal(agent):
     # Cars: orange circles. Pedestrians: pink squares. Gray once they reach their parking.
     # Ambulances: white crosses with a red edge. Pedestrians in an emergency: red squares.
@@ -36,7 +38,7 @@ def agent_portrayal(agent):
                                    linewidths=1.5, zorder=4)
     if isinstance(agent, Combi):
         edge = "white" if agent.stop_timer > 0 else "black"
-        return AgentPortrayalStyle(color="mediumseagreen", marker="s", size=60, edgecolors=edge,
+        return AgentPortrayalStyle(color=LINE_COLORS.get(agent.line, "mediumseagreen"), marker="s", size=60, edgecolors=edge,
                                    linewidths=1.5, zorder=4)
     if isinstance(agent, Motorcycle):  # before Car: it is a subclass
         color = "tab:gray" if agent.arrived else "cyan" if agent.splitting else "purple"
@@ -124,7 +126,7 @@ model_params = {
         "value": 2,
         "label": "Combis",
         "min": 0,
-        "max": 4,
+        "max": 9,
         "step": 1,
     },
     "emergency_chance": {

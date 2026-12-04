@@ -4,13 +4,14 @@ from agents import Car, Pedestrian
 class Combi(Car):
     """Public transport: drives around a loop of bus stops, picking up and dropping off passengers."""
 
-    def __init__(self, model, route, capacity = 12, stop_time = 3, patience = 3):
+    def __init__(self, model, route, line=None, capacity = 12, stop_time = 3, patience = 3):
         """route: bus stop numbers in the order of the combi visits them, e.g. [1, 2, 3, 4]."""
         start = model.bus_stops[route[0]]
         first_destination = model.bus_stops[route[1]]
         super().__init__(model, start, first_destination, patience)
 
         self.route = route
+        self.line = line            # name of the combi line, e.g. "Oriente"
         self.next_stop = 1          # position in route of the stop we're driving to
         self.capacity = capacity    # max passengers
         self.riders = []
