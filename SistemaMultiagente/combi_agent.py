@@ -4,6 +4,8 @@ from agents import Car, Pedestrian
 class Combi(Car):
     """Public transport: drives around a loop of bus stops, picking up and dropping off passengers."""
 
+    pothole_immune = True
+
     def __init__(self, model, route, capacity = 12, stop_time = 3, patience = 3):
         """route: bus stop numbers in the order of the combi visits them, e.g. [1, 2, 3, 4]."""
         start = model.bus_stops[route[0]]

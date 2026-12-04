@@ -16,11 +16,16 @@ def frame(m : CityModel) -> dict:
         "hour": m.hour,
         "minute": m.minute,
         "target_cars": m.target_cars,
-        "cars": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type[Car]],
+        "raining": m.raining,
+        "rain_left": m.rain_left,
+        "potholes": [{"x": x, "y": y} for x, y in sorted(m.potholes)],
+        "cars": [xy(a) | {"arrived": a.arrived, "broken": a.broken_down > 0}
+                 for a in m.agents_by_type[Car]],
         "pedestrians": [xy(a) | {"state": a.state, "arrived": a.arrived}
                         for a in m.agents.select(agent_type=Pedestrian)],
         "ambulances": [xy(a) | {"state": a.state} for a in m.agents_by_type[Ambulance]],
-        "motorcycles": [xy(a) | {"arrived": a.arrived} for a in m.agents_by_type[Motorcycle]],
+        "motorcycles": [xy(a) | {"arrived": a.arrived, "broken": a.broken_down > 0}
+                        for a in m.agents_by_type[Motorcycle]],
         "combis": [xy(a) | {"passengers": len(a.riders), "stopped": a.stop_timer > 0,
                             "arrived": a.arrived}
             for a in m.combis],

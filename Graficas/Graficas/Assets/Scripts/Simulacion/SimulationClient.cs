@@ -16,9 +16,20 @@ public class SimulationClient : MonoBehaviour
     public bool mostrarReloj = true;
 
 
+    [Header("Lluvia y baches")]
+    public GameObject lluviaPrefab;
+    public float alturaLluvia = 14f;
+    public GameObject bacheTemplate;
+    public float alturaBache = 0.004f;
+    [Range(0.05f, 1f)] public float aplanadoBache = 0.3f;
+    [Range(0.3f, 1f)] public float coberturaBache = 1f;
+    [Range(0.05f, 1f)] public float brilloBache = 0.3f;
+    [Range(0f, 1f)] public float hundirBache = 0.5f;
+
     [Header("Reproducción")]
     public float secondsPerStep = 0.5f;
-    public float tiempoCaminarAmbulancia = 1.2f;
+    public GameObject enfermeroTemplate;
+    public float velocidadEnfermero = 0.9f;
     public float carHeight = 0f;
     public float sidewalkHeight = 0.1f;
     [Range(0.05f, 1f)] public float turnSmoothing = 0.35f;
@@ -69,15 +80,18 @@ public class SimulationClient : MonoBehaviour
     };
     const int MapRows = 54;
 
-    [Serializable] public class AgentData { public int id; public int x; public int y; public bool arrived; public string state; }
+    [Serializable] public class AgentData { public int id; public int x; public int y; public bool arrived; public bool broken; public string state; }
+    [Serializable] public class CeldaData { public int x; public int y; }
     [Serializable] public class LightData { public int x; public int y; public bool green; }
-    [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; public string mode; public int hour = -1; public int minute = -1; public int target_cars = -1; }
+    [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; public string mode; public int hour = -1; public int minute = -1; public int target_cars = -1; public bool raining; public int rain_left; public CeldaData[] potholes; }
     [Serializable] public class StepsResponse { public bool running; public Frame[] frames; }
 
 
     class View
     {
         public GameObject go;
+        public string kind;
+        public bool averiado;
         public Vector3 from, forward, lateral, eje;
         public Quaternion rotFrom, rotTo;
         public bool vehiculo, quieto = true, entrada, salida, enCarril;
@@ -92,7 +106,8 @@ public class SimulationClient : MonoBehaviour
         public WheelSpinner ruedas;
         public PedestrianAnimator peaton;
         public string estado;
-        public float retenidoHasta;
+        public GameObject enfermero;
+        public string estadoAmb;
     }
 
     readonly Queue<Frame> pending = new Queue<Frame>();
@@ -115,6 +130,8 @@ public class SimulationClient : MonoBehaviour
     bool running = true;
     bool requesting;
     public int CurrentStep { get; private set; }
+    public bool Lloviendo { get; private set; }
+    public int PasosLluvia { get; private set; }
     public int Hora { get; private set; } = -1;
     public int Minuto { get; private set; } = -1;
     public int AutosObjetivo { get; private set; } = -1;
@@ -309,6 +326,9 @@ public class SimulationClient : MonoBehaviour
     {
         CurrentStep = f.step;
         Hora = f.hour; Minuto = f.minute; AutosObjetivo = f.target_cars;
+        PasosLluvia = f.rain_left;
+        if (f.raining != Lloviendo || !lluviaAplicada) CambiarLluvia(f.raining);
+        ActualizarBaches(f.potholes);
         futuro.Clear();
         int i = 0;
         foreach (var n in pending)
@@ -373,9 +393,11 @@ public class SimulationClient : MonoBehaviour
     void Sync(string kind, AgentData[] agents, GameObject[] templates, float h)
     {
         if (agents == null || templates == null || templates.Length == 0) return;
+        var vistos = new HashSet<string>();
         foreach (var a in agents)
         {
             string key = kind + a.id;
+            vistos.Add(key);
             if (finished.Contains(key)) continue;
             bool done = ((kind == "car" || kind == "moto" || kind == "combi") && a.arrived) || (kind == "ped" && (a.state == "arrived" || a.state == "attended"));
             float y = kind == "ped" && a.state == "crossing" ? carHeight : h;
@@ -415,12 +437,17 @@ public class SimulationClient : MonoBehaviour
                     Vector3 rumbo = Rumbo(celdaInicial, celdaInicial, Proxima(celdaInicial, inicial), Vector3.zero);
                     if (rumbo.sqrMagnitude > 1e-4f) go.transform.rotation = Quaternion.LookRotation(rumbo);
                 }
-                v = new View { go = go, from = target, rotFrom = go.transform.rotation, rotTo = go.transform.rotation, vehiculo = kind != "ped", luces = luces, dirIzq = izq, dirDer = der, posIdeal = go.transform.position, rotIdeal = go.transform.rotation };
+                v = new View { go = go, kind = kind, from = target, rotFrom = go.transform.rotation, rotTo = go.transform.rotation, vehiculo = kind != "ped", luces = luces, dirIzq = izq, dirDer = der, posIdeal = go.transform.position, rotIdeal = go.transform.rotation };
                 v.ruedas = go.GetComponentInChildren<WheelSpinner>();
                 if (v.ruedas != null) v.ruedas.referencia = go.transform;
                 views[key] = v;
             }
-            if (kind == "amb") v.estacionado = a.state == "idle" || a.state == "assisting";
+            if (kind == "amb")
+            {
+                v.estacionado = a.state == "idle" || a.state == "assisting";
+                EstadoAmbulancia(v, a.state);
+            }
+            v.averiado = a.broken;
             var celda = new Vector2Int(a.x, a.y);
             if (kind == "moto" && celdasVehiculos.Contains(celda)) target += LadoMoto(celda, v) * desplazamientoMoto;
             if (kind == "ped")
@@ -438,8 +465,8 @@ public class SimulationClient : MonoBehaviour
             {
                 finished.Add(key);
                 views.Remove(key);
-                if (kind == "ped" && a.state == "attended" && v.peaton != null)
-                    StartCoroutine(Recoger(v.go, v.peaton));
+                if (kind == "ped" && a.state == "attended")
+                    StartCoroutine(FadeOut(v.go, 0.15f));
                 else
                 {
                     v.go.transform.position = target;
@@ -448,6 +475,17 @@ public class SimulationClient : MonoBehaviour
                     StartCoroutine(FadeOut(v.go));
                 }
             }
+        }
+
+        foreach (var key in views.Where(kv => kv.Value.kind == kind && !vistos.Contains(kv.Key)).Select(kv => kv.Key).ToList())
+        {
+            var v = views[key];
+            views.Remove(key);
+            finished.Add(key);
+            if (v.go == null) continue;
+            if (v.luces != null) v.luces.SetActive(false);
+            Encender(v.dirIzq, false); Encender(v.dirDer, false);
+            StartCoroutine(FadeOut(v.go));
         }
     }
 
@@ -742,8 +780,8 @@ public class SimulationClient : MonoBehaviour
             if (!v.vehiculo) continue;
             bool prendidas = noche && !v.estacionado;
             if (v.luces != null && v.luces.activeSelf != prendidas) v.luces.SetActive(prendidas);
-            Encender(v.dirIzq, parpadeo && !v.estacionado && v.direccional < 0);
-            Encender(v.dirDer, parpadeo && !v.estacionado && v.direccional > 0);
+            Encender(v.dirIzq, parpadeo && !v.estacionado && (v.averiado || v.direccional < 0));
+            Encender(v.dirDer, parpadeo && !v.estacionado && (v.averiado || v.direccional > 0));
         }
     }
 
@@ -753,7 +791,99 @@ public class SimulationClient : MonoBehaviour
         var estilo = new GUIStyle(GUI.skin.box) { fontSize = 22, alignment = TextAnchor.MiddleCenter, richText = true };
         string texto = $"{Hora:00}:{Minuto:00}";
         if (AutosObjetivo >= 0) texto += $"\n<size=13>autos: {AutosObjetivo}</size>";
-        GUI.Box(new Rect(Screen.width - 130, 10, 120, 60), texto, estilo);
+        if (Lloviendo) texto += $"\n<size=13>lloviendo ({PasosLluvia} min)</size>";
+        GUI.Box(new Rect(Screen.width - 150, 10, 140, Lloviendo ? 80 : 60), texto, estilo);
+    }
+
+    bool lluviaAplicada;
+    GameObject lluvia;
+    readonly Dictionary<Vector2Int, GameObject> baches = new Dictionary<Vector2Int, GameObject>();
+    Transform grupoBaches;
+
+    void CambiarLluvia(bool lloviendo)
+    {
+        Lloviendo = lloviendo;
+        lluviaAplicada = true;
+        if (lluvia == null && lloviendo && lluviaPrefab != null) lluvia = CrearLluvia();
+        if (lluvia != null && lluvia.activeSelf != lloviendo) lluvia.SetActive(lloviendo);
+    }
+
+    void ActualizarBaches(CeldaData[] celdas)
+    {
+        if (celdas == null) return;
+        var nuevas = new HashSet<Vector2Int>(celdas.Select(c => new Vector2Int(c.x, c.y)));
+        foreach (var c in baches.Keys.Where(c => !nuevas.Contains(c)).ToList())
+        {
+            if (baches[c] != null) Destroy(baches[c]);
+            baches.Remove(c);
+        }
+        var molde = MoldeBache();
+        if (molde == null) return;
+        foreach (var c in nuevas)
+        {
+            if (baches.ContainsKey(c)) continue;
+            if (grupoBaches == null) grupoBaches = new GameObject("Baches").transform;
+            var rnd = new System.Random(c.x * 7919 + c.y * 104729);
+            Vector3 pos = ToWorld(c.x, c.y, carHeight + alturaBache - altoBache * hundirBache);
+            var b = Instantiate(molde, pos, Quaternion.Euler(0f, rnd.Next(4) * 90f, 0f), grupoBaches);
+            b.name = $"Bache_{c.x}_{c.y}";
+            b.SetActive(true);
+            baches[c] = b;
+        }
+    }
+
+    GameObject moldeBache;
+    float altoBache;
+
+    GameObject MoldeBache()
+    {
+        if (moldeBache != null || bacheTemplate == null) return moldeBache;
+        var modelo = Instantiate(bacheTemplate);
+        modelo.SetActive(true);
+        var rs = modelo.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) { Destroy(modelo); return null; }
+        Bounds b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        foreach (var r in rs)
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] == null) continue;
+                var m = new Material(mats[i]) { name = mats[i].name + "_Oscuro" };
+                foreach (var prop in new[] { "baseColorFactor", "_BaseColor", "_Color" })
+                    if (m.HasProperty(prop)) m.SetColor(prop, m.GetColor(prop) * new Color(brilloBache, brilloBache, brilloBache, 1f));
+                mats[i] = m;
+            }
+            r.sharedMaterials = mats;
+        }
+        var molde = new GameObject("Molde_Bache");
+        molde.transform.position = new Vector3(b.center.x, b.min.y, b.center.z);
+        modelo.transform.SetParent(molde.transform, true);
+        float sx = coberturaBache / Mathf.Max(0.001f, b.size.x), sz = coberturaBache / Mathf.Max(0.001f, b.size.z);
+        molde.transform.localScale = new Vector3(sx, Mathf.Min(sx, sz) * aplanadoBache, sz);
+        altoBache = b.size.y * Mathf.Min(sx, sz) * aplanadoBache;
+        molde.transform.position = Vector3.zero;
+        molde.SetActive(false);
+        return moldeBache = molde;
+    }
+
+    GameObject CrearLluvia()
+    {
+        var centro = new Vector3(MapaCiudad.Columnas * 0.5f, carHeight + alturaLluvia, MapaCiudad.Renglones * 0.5f);
+        var go = Instantiate(lluviaPrefab, centro, lluviaPrefab.transform.rotation);
+        go.name = "Lluvia";
+        if (go.TryGetComponent<ParticleSystem>(out var gotas))
+        {
+            var forma = gotas.shape;
+            forma.scale = new Vector3(MapaCiudad.Columnas + 4f, MapaCiudad.Renglones + 4f, forma.scale.z);
+            var main = gotas.main;
+            main.startLifetime = alturaLluvia / Mathf.Max(0.1f, main.startSpeed.constant) * 1.3f;
+        }
+        var piso = go.transform.Find("Piso");
+        if (piso != null) piso.position = new Vector3(piso.position.x, carHeight, piso.position.z);
+        return go;
     }
 
     void ApoyarEnSuelo(GameObject go, float suelo)
@@ -804,39 +934,77 @@ public class SimulationClient : MonoBehaviour
         if (v.go != null && v.estado == "riding") Mostrar(v.go, false);
     }
 
-    IEnumerator Recoger(GameObject go, PedestrianAnimator anim)
+    void EstadoAmbulancia(View amb, string estado)
     {
-        Vector3 aqui = go.transform.position;
-        View amb = views.Where(kv => kv.Key.StartsWith("amb")).Select(kv => kv.Value)
-            .OrderBy(x => (x.go.transform.position - aqui).sqrMagnitude).FirstOrDefault();
-        float subir = Mathf.Max(0.3f, anim.DuracionSubir);
-        if (amb != null) amb.retenidoHasta = Time.time + 0.5f + tiempoCaminarAmbulancia + subir + 0.2f;
+        if (amb.estadoAmb == estado) return;
+        string antes = amb.estadoAmb;
+        amb.estadoAmb = estado;
+        if (estado == "assisting" && amb.enfermero == null) StartCoroutine(BajarEnfermero(amb));
+        else if (antes == "assisting" && amb.enfermero != null) StartCoroutine(SubirEnfermero(amb));
+    }
 
-        anim.SetHerido(false);
-        yield return new WaitForSeconds(0.5f);
+    Vector3 Trasera(View amb, float y)
+    {
+        Transform t = amb.go.transform;
+        Vector3 p = t.position - t.forward * (largoAmbulancia * 0.55f);
+        p.y = y;
+        return p;
+    }
 
-        if (amb != null && go != null)
+    IEnumerator BajarEnfermero(View amb)
+    {
+        Vector3 centro = ToWorld(amb.celda.x, amb.celda.y, sidewalkHeight);
+        View paciente = views.Values
+            .Where(x => x.kind == "ped" && (x.estado == "emergency" || x.estado == "being_assisted"))
+            .OrderBy(x => (x.go.transform.position - centro).sqrMagnitude)
+            .FirstOrDefault();
+        var plantilla = enfermeroTemplate != null ? enfermeroTemplate
+            : pedestrianTemplates != null && pedestrianTemplates.Length > 0 ? pedestrianTemplates[0] : null;
+        if (paciente == null || plantilla == null) yield break;
+        if ((paciente.go.transform.position - centro).sqrMagnitude > 9f) yield break;
+
+        float y = paciente.go.transform.position.y;
+        var go = Instantiate(plantilla, Trasera(amb, y), amb.go.transform.rotation, agentsParent);
+        go.name = "Enfermero";
+        go.SetActive(true);
+        if (normalizarTamanos) Normalize(go, "ped");
+        amb.enfermero = go;
+
+        Vector3 lado = amb.go.transform.position - paciente.go.transform.position; lado.y = 0f;
+        Vector3 destino = paciente.go.transform.position + (lado.sqrMagnitude > 1e-4f ? lado.normalized : Vector3.forward) * 0.2f;
+        destino.y = y;
+        while (go != null && amb.enfermero == go && (go.transform.position - destino).sqrMagnitude > 0.0004f)
         {
-            Transform t = amb.go.transform;
-            Vector3 destino = t.position - t.forward * 0.4f;
-            destino.y = go.transform.position.y;
-            float velocidad = Mathf.Max(0.5f, Vector3.Distance(go.transform.position, destino) / tiempoCaminarAmbulancia);
-            while (go != null && (go.transform.position - destino).sqrMagnitude > 0.0004f)
-            {
-                Vector3 dir = destino - go.transform.position; dir.y = 0f;
-                if (dir.sqrMagnitude > 1e-4f)
-                    go.transform.rotation = Quaternion.Slerp(go.transform.rotation, Quaternion.LookRotation(dir), 10f * Time.deltaTime);
-                go.transform.position = Vector3.MoveTowards(go.transform.position, destino, velocidad * Time.deltaTime);
-                yield return null;
-            }
-            if (go == null) yield break;
-            Vector3 mira = t.position - go.transform.position; mira.y = 0f;
+            Caminar(go.transform, destino, velocidadEnfermero);
+            yield return null;
+        }
+        if (go != null && paciente.go != null)
+        {
+            Vector3 mira = paciente.go.transform.position - go.transform.position; mira.y = 0f;
             if (mira.sqrMagnitude > 1e-4f) go.transform.rotation = Quaternion.LookRotation(mira);
         }
+    }
 
-        anim.PlayEnterCar();
-        yield return new WaitForSeconds(subir);
-        if (go != null) Destroy(go);
+    IEnumerator SubirEnfermero(View amb)
+    {
+        var go = amb.enfermero;
+        amb.enfermero = null;
+        for (float t = 0f; go != null && amb.go != null && t < 0.8f; t += Time.deltaTime)
+        {
+            Vector3 destino = Trasera(amb, go.transform.position.y);
+            if ((go.transform.position - destino).sqrMagnitude < 0.01f) break;
+            Caminar(go.transform, destino, velocidadEnfermero * 2.5f);
+            yield return null;
+        }
+        if (go != null) yield return FadeOut(go);
+    }
+
+    static void Caminar(Transform t, Vector3 destino, float velocidad)
+    {
+        Vector3 dir = destino - t.position; dir.y = 0f;
+        if (dir.sqrMagnitude > 1e-4f)
+            t.rotation = Quaternion.Slerp(t.rotation, Quaternion.LookRotation(dir), 10f * Time.deltaTime);
+        t.position = Vector3.MoveTowards(t.position, destino, velocidad * Time.deltaTime);
     }
 
     static void Mostrar(GameObject go, bool visible)
@@ -889,7 +1057,7 @@ public class SimulationClient : MonoBehaviour
         float side = Mathf.SmoothStep(0f, 1f, t);
         foreach (var v in views.Values)
         {
-            if (!v.go.activeSelf || Time.time < v.retenidoHasta) continue;
+            if (!v.go.activeSelf) continue;
             if (v.vehiculo) { MoverVehiculo(v, t); continue; }
             v.go.transform.position = v.from + v.forward * t + v.lateral * side;
             v.go.transform.rotation = Quaternion.Slerp(v.rotFrom, v.rotTo, turn);
@@ -930,7 +1098,7 @@ public class SimulationClient : MonoBehaviour
         float mezcla = suavizado > 0.001f ? 1f - Mathf.Exp(-Time.deltaTime / suavizado) : 1f;
         foreach (var v in views.Values)
         {
-            if (!v.vehiculo || v.go == null || !v.go.activeSelf || Time.time < v.retenidoHasta) continue;
+            if (!v.vehiculo || v.go == null || !v.go.activeSelf) continue;
             Transform tr = v.go.transform;
             if (suavizado > 0.001f)
                 tr.position = Vector3.SmoothDamp(tr.position, v.posIdeal, ref v.velocidad, suavizado);

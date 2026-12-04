@@ -6,6 +6,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
+[DefaultExecutionOrder(-50)]
 public class CicloDia : MonoBehaviour
 {
     public enum Estado { Automatico, Mediodia, Atardecer, Noche }
@@ -45,6 +46,7 @@ public class CicloDia : MonoBehaviour
     [Range(0f, 1f)] public float intensidadLuna = 0.08f;
     public Color colorLuna = new Color(0.55f, 0.6f, 1f);
     [Range(0f, 1f)] public float ambienteNoche = 0.3f;
+    [Range(0f, 1f)] public float brilloEdificiosNoche = 0.6f;
     public float bloomNoche = 1.4f;
     public float bloomDia = 0.1f;
     public float umbralBloom = 1f;
@@ -63,6 +65,9 @@ public class CicloDia : MonoBehaviour
     SimulationClient cliente;
     Light sol;
     readonly List<Light> lucesCiudad = new List<Light>();
+    readonly Dictionary<Light, float> intensidadBase = new Dictionary<Light, float>();
+    HashSet<Light> lucesVivas;
+    float nivelLuces = -1f;
     readonly Dictionary<Material, (int propiedad, Color color)> emisivos = new Dictionary<Material, (int, Color)>();
     AnimacionEdificio[] animados;
     ParpadeoVisible[] parpadeos;
@@ -73,7 +78,7 @@ public class CicloDia : MonoBehaviour
     float ambienteIntensidad, reflejos;
     Color ambienteColor;
     int estadoLuces = -1;
-    float encendidoEmision = -1f;
+    float encendidoEmision = -1f, brilloAplicado = -1f;
     Material mezcla;
     Camera camara;
     float siguienteAmbiente;
@@ -123,6 +128,9 @@ public class CicloDia : MonoBehaviour
         var todas = FindObjectsByType<Light>(FindObjectsInactive.Include);
         sol = RenderSettings.sun != null ? RenderSettings.sun : todas.FirstOrDefault(l => l.type == LightType.Directional);
         lucesCiudad.AddRange(todas.Where(l => l.type != LightType.Directional && l.enabled));
+        foreach (var l in lucesCiudad) intensidadBase[l] = l.intensity;
+        lucesVivas = new HashSet<Light>(FindObjectsByType<LucesVivas>(FindObjectsInactive.Include)
+            .SelectMany(v => v.GetComponentsInChildren<Light>(true)));
         ambienteIntensidad = RenderSettings.ambientIntensity;
         ambienteColor = RenderSettings.ambientLight;
         reflejos = RenderSettings.reflectionIntensity;
@@ -136,6 +144,7 @@ public class CicloDia : MonoBehaviour
         PrepararEmisivos();
         PrepararBloom();
         animados = FindObjectsByType<AnimacionEdificio>(FindObjectsInactive.Include);
+        foreach (var a in animados) if (a != null) a.enabled = false;
         parpadeos = FindObjectsByType<ParpadeoVisible>(FindObjectsInactive.Include);
         vacio = new MaterialPropertyBlock();
 
@@ -204,7 +213,8 @@ public class CicloDia : MonoBehaviour
             Estado.Mediodia => horaMediodia,
             Estado.Atardecer => horaAtardecer,
             Estado.Noche => horaNoche,
-            _ => cliente.HoraDecimal
+            _ => cliente.HoraDecimal >= 0f ? cliente.HoraDecimal
+                : cliente.modo == SimulationClient.ModoSimulacion.Dia ? cliente.horaInicio : -1f
         };
         if (objetivo < 0f) return;
         AvanzarHora(objetivo);
@@ -233,10 +243,12 @@ public class CicloDia : MonoBehaviour
     void Aplicar(float h)
     {
         bool noche = EsDeNoche(h);
+        float luzSolPrevia = noche ? 0f : Mathf.Clamp01(Mathf.Min(h - horaAmanecer, horaAnochecer - h) / 0.6f);
+        Encendido(1f - luzSolPrevia);
+        nivelLuces = 1f - luzSolPrevia;
         if (estadoLuces != (noche ? 1 : 0))
         {
             estadoLuces = noche ? 1 : 0;
-            foreach (var l in lucesCiudad) if (l != null) l.enabled = noche;
             Animaciones(noche);
         }
 
@@ -247,7 +259,6 @@ public class CicloDia : MonoBehaviour
         float nocturno = 1f - luzSol;
 
         ActualizarCielo(h);
-        Encendido(nocturno);
         if (bloom != null) bloom.intensity.value = Mathf.Lerp(bloomDia, bloomNoche, nocturno);
 
         float ambienteDia = Mathf.Lerp(ambienteAtardecer, 1f, alto);
@@ -298,12 +309,27 @@ public class CicloDia : MonoBehaviour
         }
     }
 
+    void LateUpdate()
+    {
+        if (nivelLuces < 0f) return;
+        bool prendidas = nivelLuces > 0.001f;
+        foreach (var l in lucesCiudad)
+        {
+            if (l == null) continue;
+            if (l.enabled != prendidas) l.enabled = prendidas;
+            if (!prendidas) continue;
+            float baseLuz = lucesVivas.Contains(l) ? l.intensity : intensidadBase[l];
+            l.intensity = baseLuz * nivelLuces;
+        }
+    }
+
     void Encendido(float nivel)
     {
-        if (Mathf.Abs(nivel - encendidoEmision) < 0.01f) return;
+        if (Mathf.Abs(nivel - encendidoEmision) < 0.01f && Mathf.Abs(brilloEdificiosNoche - brilloAplicado) < 0.01f) return;
+        brilloAplicado = brilloEdificiosNoche;
         encendidoEmision = nivel;
         foreach (var kv in emisivos)
-            if (kv.Key != null) kv.Key.SetColor(kv.Value.propiedad, kv.Value.color * nivel);
+            if (kv.Key != null) kv.Key.SetColor(kv.Value.propiedad, kv.Value.color * (nivel * brilloEdificiosNoche));
     }
 
     void Sombras(int fase)
