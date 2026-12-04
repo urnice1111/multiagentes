@@ -294,6 +294,8 @@ class CityModel(mesa.Model):
             self._start_combis()
         self.waiting_at = {n: [] for n in BUS_STOPS}   # stop -> pedestrians waiting there
         self.stop_sidewalks = {n: self.next_to_stop(cell) for n, cell in self.bus_stops.items()}
+        self.combi_trips = self.find_combi_trips()
+        self.transfers = 0 # times a passenger changed combi line
 
         if self.mode == "sandbox":
             for origin, destination in self.make_trips(pedestrians, pedestrian_routes,
@@ -460,6 +462,35 @@ class CityModel(mesa.Model):
             if cell is not None and cell.coordinate in self.walkable:
                 return cell
         raise ValueError(f"Bus stop {stop.coordinate} has no sidewalk next to it")
+
+    def find_combi_trips(self, max_walk = 10):
+        """Every way to travel by combi: one line, or two lines changing once.
+        
+        Returns (legs, walk) pairs: legs = [(board, alight), ...] and walk = cells to
+        walk between the two lines (0 if they share the stop, at most max_walk).
+        """
+        lines = dict(list(COMBI_ROUTES.items())[:self.n_combis])    # lines that have combis
+        trips = []
+        for route in lines.values():
+            for board in route:
+                for alight in route:
+                    if board != alight:
+                        trips.append(([(board, alight)], 0))
+        for line1, route1 in lines.items():
+            for line2, route2 in lines.items():
+                if line1 == line2:
+                    continue
+                for change_off in route1:
+                    for change_on in route2:
+                        walk = self.walk_route(self.stop_sidewalks[change_off],
+                                               self.stop_sidewalks[change_on])
+                        if walk is None or len(walk) > max_walk:
+                            continue
+                        for board in route1:
+                            for alight in route2:
+                                if board != change_off and alight != change_on and board != alight:
+                                    trips.append(([(board, change_off), (change_on, alight)], len(walk)))
+        return trips
     
     def to_xy(self, col, row):
         """PDF (column, row) -> grid (x, y), so the grid looks like the PDF when drawn."""
