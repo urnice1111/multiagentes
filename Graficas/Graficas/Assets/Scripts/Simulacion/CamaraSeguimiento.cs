@@ -37,7 +37,6 @@ public class CamaraSeguimiento : MonoBehaviour
     readonly Dictionary<string, int> indice = new Dictionary<string, int>();
     Vector3 posGeneral;
     Quaternion rotGeneral;
-    GUIStyle estilo;
 
     void Start()
     {
@@ -154,21 +153,5 @@ public class CamaraSeguimiento : MonoBehaviour
         Vector3 mira = tr.position + Vector3.up * offset.y * 0.4f;
         transform.position = Vector3.Lerp(transform.position, deseada, k);
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(mira - transform.position), k);
-    }
-
-    void OnGUI()
-    {
-        if (estilo == null)
-        {
-            estilo = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.UpperLeft };
-            estilo.normal.textColor = Color.white;
-        }
-        string sigue = objetivo == null ? "Vista general" :
-            (tipo == "car" ? "Auto " : tipo == "ped" ? "Peatón " : tipo == "moto" ? "Moto " : tipo == "combi" ? "Combi " : "Ambulancia ") + objetivo.name;
-        string paso = simulacion != null ? $"   Paso {simulacion.CurrentStep}" : "";
-        GUI.Box(new Rect(10, 10, 640, 100),
-            $"{sigue}{paso}\n{teclaAuto}: siguiente auto   {teclaPeaton}: peatón   {teclaAmbulancia}: ambulancia   {teclaMoto}: moto   {teclaCombi}: combi   {teclaVistaGeneral}: general" +
-            "\nFlechas / Q E / clic derecho: girar   + - / rueda: acercar" +
-            "\n1 sur  2 este  3 norte  4 oeste  5 arriba  6 a ras de calle  0 inicial", estilo);
     }
 }

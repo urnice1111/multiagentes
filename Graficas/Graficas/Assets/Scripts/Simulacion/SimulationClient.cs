@@ -788,11 +788,8 @@ public class SimulationClient : MonoBehaviour
     void OnGUI()
     {
         if (!mostrarReloj || Hora < 0) return;
-        var estilo = new GUIStyle(GUI.skin.box) { fontSize = 22, alignment = TextAnchor.MiddleCenter, richText = true };
-        string texto = $"{Hora:00}:{Minuto:00}";
-        if (AutosObjetivo >= 0) texto += $"\n<size=13>autos: {AutosObjetivo}</size>";
-        if (Lloviendo) texto += $"\n<size=13>lloviendo ({PasosLluvia} min)</size>";
-        GUI.Box(new Rect(Screen.width - 150, 10, 140, Lloviendo ? 80 : 60), texto, estilo);
+        var estilo = new GUIStyle(GUI.skin.box) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
+        GUI.Box(new Rect(Screen.width - 110, 10, 100, 40), $"{Hora:00}:{Minuto:00}", estilo);
     }
 
     bool lluviaAplicada;

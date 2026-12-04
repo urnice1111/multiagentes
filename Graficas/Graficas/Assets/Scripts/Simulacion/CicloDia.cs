@@ -26,7 +26,6 @@ public class CicloDia : MonoBehaviour
     [Range(0f, 24f)] public float horaAtardecer = 18.3f;
     [Range(0f, 24f)] public float horaNoche = 22f;
     [Range(0.1f, 10f)] public float segundosTransicion = 3f;
-    public bool mostrarEstado = true;
 
     [Header("Mediodía radiante")]
     public float intensidadMediodia = 1.6f;
@@ -200,7 +199,8 @@ public class CicloDia : MonoBehaviour
         bloom.threshold.value = umbralBloom;
         bloom.scatter.value = 0.7f;
         bloom.intensity.value = bloomDia;
-        bloom.highQualityFiltering.value = false;
+        bloom.highQualityFiltering.value = true;
+        bloom.clamp.value = 12f;
     }
 
     void Update()
@@ -381,17 +381,5 @@ public class CicloDia : MonoBehaviour
         if (origen.HasProperty("_Tint")) mezcla.SetColor("_Tint" + lado, origen.GetColor("_Tint"));
         if (origen.HasProperty("_Exposure")) mezcla.SetFloat("_Exposure" + lado, origen.GetFloat("_Exposure"));
         if (origen.HasProperty("_Rotation")) mezcla.SetFloat("_Rotation" + lado, origen.GetFloat("_Rotation"));
-    }
-
-    void OnGUI()
-    {
-        if (!mostrarEstado || horaVisual < 0f) return;
-        bool noche = EsDeNoche(horaVisual);
-        float t = Mathf.InverseLerp(horaAmanecer, horaAnochecer, horaVisual);
-        bool dorado = !noche && Mathf.Sin(t * Mathf.PI) < 0.3125f;
-        string fase = noche ? "Noche cyberpunk" : dorado ? (horaVisual < 12f ? "Amanecer" : "Atardecer dramático") : "Mediodía radiante";
-        string modo = estado == Estado.Automatico ? "reloj de Mesa" : "forzado";
-        GUI.Label(new Rect(10, Screen.height - 30, 560, 24),
-            $"Iluminación: {fase} ({modo})   {teclaMediodia}/{teclaAtardecer}/{teclaNoche} forzar · {teclaAutomatico} automático");
     }
 }
