@@ -15,6 +15,14 @@ public class SimulationClient : MonoBehaviour
     [Range(0, 23)] public int horaInicio = 7;
     public bool mostrarReloj = true;
 
+    [Header("Agentes (solo modo Sandbox)")]
+    [Range(0, 500)] public int carros = 100;
+    [Range(0, 500)] public int motos = 0;
+    [Range(0, 500)] public int peatones = 0;
+    [Range(0, 10)] public int ambulancias = 1;
+    [Range(0, 9)] public int combis = 2;
+    public bool comunicacion = true;
+
 
     [Header("Lluvia y baches")]
     public GameObject lluviaPrefab;
@@ -85,6 +93,7 @@ public class SimulationClient : MonoBehaviour
     [Serializable] public class LightData { public int x; public int y; public bool green; }
     [Serializable] public class Frame { public int step; public AgentData[] cars; public AgentData[] pedestrians; public AgentData[] ambulances; public AgentData[] motorcycles; public AgentData[] combis; public LightData[] lights; public string mode; public int hour = -1; public int minute = -1; public int target_cars = -1; public bool raining; public int rain_left; public CeldaData[] potholes; }
     [Serializable] public class StepsResponse { public bool running; public Frame[] frames; }
+    [Serializable] public class StartResponse { public bool running; public Frame frame; }
 
 
     class View
@@ -291,12 +300,19 @@ public class SimulationClient : MonoBehaviour
         Debug.Log($"Simulación terminada en el paso {CurrentStep}.");
     }
 
-    bool conectado, avisoEspera;
+    bool conectado, avisoEspera, iniciado;
+
+    string Modo => modo == ModoSimulacion.Dia ? "day" : "sandbox";
 
     IEnumerator Request()
     {
         requesting = true;
-        using (var req = UnityWebRequest.Get($"{urlServidor}/steps?n={stepsPerRequest}&mode={(modo == ModoSimulacion.Dia ? "day" : "sandbox")}&start_hour={horaInicio}"))
+        if (modo == ModoSimulacion.Dia) iniciado = true;
+        string url = iniciado
+            ? $"{urlServidor}/steps?n={stepsPerRequest}&mode={Modo}&start_hour={horaInicio}"
+            : $"{urlServidor}/start?mode={Modo}&start_hour={horaInicio}&cars={carros}&motorcycles={motos}" +
+              $"&pedestrians={peatones}&ambulances={ambulancias}&combis={combis}&communication={(comunicacion ? "true" : "false")}";
+        using (var req = UnityWebRequest.Get(url))
         {
             yield return req.SendWebRequest();
             if (req.result == UnityWebRequest.Result.ConnectionError && !conectado)
@@ -308,7 +324,16 @@ public class SimulationClient : MonoBehaviour
             else if (req.result != UnityWebRequest.Result.Success)
             {
                 Debug.LogWarning($"Servidor de simulación ({urlServidor}): {req.error} {req.downloadHandler?.text}");
+                iniciado = true;
                 yield return new WaitForSeconds(1f);
+            }
+            else if (!iniciado)
+            {
+                Debug.Log("Conectado al servidor de Mesa.");
+                conectado = iniciado = true;
+                var data = JsonUtility.FromJson<StartResponse>(req.downloadHandler.text);
+                running = data.running;
+                if (data.frame != null) pending.Enqueue(data.frame);
             }
             else
             {
