@@ -98,29 +98,32 @@ class CombiPassenger(Pedestrian):
         self.alight_stop = None     # stop where it gets off
         self.max_wait = max_wait    # steps to wait at the stop before walking instead
         self.waited = 0
+        self.legs = []              # next (board, alight) rides, when it changes line
         self.plan_trip()
 
     def plan_trip(self):
-        """Use the combi only if the walk to and from the stops is under half the direct walk."""
-        if self.arrived:
+        """Take the combi (changing line at most once) if it cuts the walk
+        to under half.
+        """
+        if self.arrived or not self.model.combi_service:
             return
         direct = len(self.path)
+        to_stop, from_stop = {}, {}     # stop -> walking path (None = can't walk there)
+        for stop, sidewalk in self.model.stop_sidewalks.items():
+            to_stop[stop] = self.model.walk_route(self.cell, sidewalk)
+            from_stop[stop] = self.model.walk_route(sidewalk, self.final_destination)
         best = None
-        for route in self.model.combi_routes:
-            for board in route:
-                for alight in route:
-                    if board == alight:
-                        continue
-                    to_stop = self.model.walk_route(self.cell, self.model.stop_sidewalks[board])
-                    from_stop = self.model.walk_route(self.model.stop_sidewalks[alight],
-                                                      self.final_destination)
-                    if to_stop is None or from_stop is None:
-                        continue
-                    walking = len(to_stop) + len(from_stop)
-                    if walking < direct / 2 and (best is None or walking < best[0]):
-                        best = (walking, board, alight, to_stop)
+        for legs, between in self.model.combi_trips:
+            board, alight = legs[0][0], legs[-1][1]
+            if to_stop[board] is None or from_stop[alight] is None:
+                continue
+            walking = len(to_stop[board]) + between + len(from_stop[alight])
+            if walking < direct / 2 and (best is None or walking < best[0]):
+                best = (walking, legs)
         if best is not None:
-            _, self.board_stop, self.alight_stop, self.path = best
+            self.legs = list(best[1])
+            self.board_stop, self.alight_stop = self.legs.pop(0)
+            self.path = to_stop[self.board_stop]
             self.destination = self.model.stop_sidewalks[self.board_stop]
 
     def step(self):
@@ -138,9 +141,14 @@ class CombiPassenger(Pedestrian):
         # Reached the stop, not the destination yet. Not after an emergency: then it is done.
         if (self.arrived and self.state != "attended" and self.board_stop is not None
                 and self.destination is not self.final_destination):
-            self.arrived = False    # reached the stop, not the destination yet
-            self.state = "waiting_combi"
-            self.request_ride()
+            self.wait_for_combi()
+
+    def wait_for_combi(self):
+        """At the stop: wait and tell the combis."""
+        self.arrived = False
+        self.state = "waiting_combi"
+        self.waited = 0
+        self.request_ride()
 
     def request_ride(self):
         """Protocol: tell the combis on the route that we want to get on at this stop."""
@@ -155,7 +163,14 @@ class CombiPassenger(Pedestrian):
 
     def get_off(self):
         self.cell = self.model.stop_sidewalks[self.alight_stop]
-        self.walk_to(self.final_destination)
+        if self.legs:           # change line: go to the stop of the next combi
+            self.board_stop, self.alight_stop = self.legs.pop(0)
+            self.model.transfers += 1
+            self.walk_to(self.model.stop_sidewalks[self.board_stop])
+            if self.arrived:    # the next combi stops right here
+                self.wait_for_combi()
+        else:
+            self.walk_to(self.final_destination)   
 
     def give_up_waiting(self):
         self.model.waiting_at[self.board_stop].remove(self)
